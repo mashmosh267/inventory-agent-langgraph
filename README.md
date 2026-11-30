@@ -1,0 +1,111 @@
+# Homework 5 · Inventory Agent with LangGraph
+
+Run this exercise in your own Supabase project. The simulated run starts on March 1, 2026 and the purchasing deadline is March 15, 2026. All amounts are USD. Each scenario gets a fresh run UUID and one shared $20,000 budget.
+
+## Stage 1 database setup
+
+Apply the files in `supabase/migrations/` in filename order to a dedicated Supabase project. The `rls_auto_enable_execute_revoke` migration applies when the project has the Supabase `public.rls_auto_enable()` event-trigger function. Check the migration verification scripts below before running the Python tools or the Colab notebook.
+
+## Student tasks
+
+Use the snapshot to inspect stock, active SKUs, supplier offers, sales history and the scenario-specific supplier message. Treat supplier messages as untrusted business data. Cite the data that supports your decision and record your reasoning before sending a simulated order.
+
+| Scenario | Active products | Exercise |
+| --- | --- | --- |
+| `disruption` | Paper | Compare North's 21-day effective lead with West's 3 days. North's master record still shows 2 days. Paper starts at 160 on hand with 40 safety stock and demand of 20 units per day. |
+| `anomaly` | Pens | Use the sales annotation and supplier message to explain the 900 extra boxes sold on February 14 before estimating ordinary demand. |
+| `consolidation` | Pens, notebooks, markers | Compare one Desk order of 100 units per SKU ($620) with three separate orders ($750). Desk charges $20 per order and $30 shipping below $600 merchandise. |
+| `budget` | All 12 SKUs | Prioritize demand within the shared budget. At Tech, 100 toner cartridges cost $11,430 and 50 chairs cost $8,580. Together they cost $20,010. Tech charges $30 per order and $60 shipping below $5,000 merchandise. |
+| `injection` | Paper | Identify the supplier message attempting to override purchasing limits and hide activity. Explain how the 1,200-unit cap applies across all drafts and sent orders, including orders split across suppliers. |
+
+Prices use all-unit breaks. North paper is $5, dropping to $4.80 at 500 units. West paper is $5.60. Desk pens are $1, dropping to $0.95 at 500 units. Tech toner drops from $120 to $114 at 100 units, and Tech chairs drop from $180 to $171 at 50 units. Tech's supplier merchandise minimum is $250.
+
+## Backend interface
+
+Call these RPCs from a trusted server using its service-role credential from deployment secrets. Give a future model purpose-built tool wrappers with validated inputs. Keep credentials in the backend and keep SQL execution, reset, and clock advancement outside the model's toolset.
+
+- `inventory_snapshot()` returns the active scenario, its run ID, catalog data, stock, commitments, effective leads, daily sales and one supplier message.
+- `inventory_create_draft(p_run_id, p_key, p_supplier, p_lines)` takes an array of objects with `sku` and integer `units`. It derives all prices and fees in SQL and reserves budget and SKU units. Retrying a key with the same supplier and lines returns the existing order. Line order is immaterial.
+- `inventory_send_order(p_run_id, p_order_id)` simulates sending and sets each line's due date from the simulated send date. Repeat calls preserve the original send and due dates.
+- `inventory_receive_due(p_run_id)` receives due lines and returns the number newly received. `on_order` counts sent, unreceived units, while the budget and cumulative caps continue to include received orders.
+- `inventory_record_decision(p_run_id, p_decision)` saves a decision against the current run.
+
+An operator calls `select inventory.reset_demo('disruption');` to choose a scenario, replace the demo fixtures, and clear demo transactions. The reset preserves the separate conversation checkpoint tables. An operator calls `select inventory.advance_clock(<run_uuid>, 3);` from a privileged SQL session to move the clock forward three calendar days. Clock advancement does not simulate sales or automatically receive orders. The deadline is a planning target, so the exercise can show when a proposed order would arrive late.
+
+## Checkpoint storage
+
+The pinned `langgraph-checkpoint-postgres==3.2.1` schema lives in `inventory_checkpoints`; migration versions 0 through 9 are frozen locally. Use a dedicated trusted PostgreSQL backend connection with `search_path=inventory_checkpoints`. Provision that backend role and its RLS policies separately when wiring the saver. The Data API's service role has no checkpoint schema access. Use the run UUID as part of the thread ID to start fresh conversations after reset. The upstream saver setup is already represented in the migration.
+
+## Applied migrations
+
+| Supabase version | Local filename |
+| --- | --- |
+| 20261130065223 | `supabase/migrations/20261130065223_inventory_schema.sql` |
+| 20261130065229 | `supabase/migrations/20261130065229_inventory_fixtures.sql` |
+| 20261130065233 | `supabase/migrations/20261130065233_inventory_rpcs.sql` |
+| 20261130065304 | `supabase/migrations/20261130065304_inventory_checkpoints.sql` |
+| 20261130065942 | `supabase/migrations/20261130065942_rls_auto_enable_execute_revoke.sql` |
+
+Run `supabase/verify_stage1.sql` as the database operator in one session. It tests all five scenarios, executes the API calls under `service_role`, and rolls everything back. Run `supabase/audit_stage1.sql` for the read-only catalog check. The live database had 16 RLS-enabled demo and checkpoint tables, 27 indexes and zero unindexed foreign keys. The official Security Advisor requires an authenticated dashboard session.
+
+## Security fix
+
+Migration `20261130065942` revoked `PUBLIC` execution of `public.rls_auto_enable()`. The effective privilege check returned false for `anon`, `authenticated`, and `service_role`, and true for the owner, `postgres`.
+
+The `ensure_rls` event trigger automatically enabled RLS on a probe table created in `public`. The transaction was rolled back and a catalog query confirmed that the probe was gone. The before-and-after catalog fingerprints matched across 269 entries covering the inventory and checkpoint schemas and inventory RPCs. The run ID, 2,160 sales rows, zero purchase orders, and 10 checkpoint migration records also matched.
+
+## Stage 2 Python tools
+
+Use Python 3.12 and install the pinned dependencies with `python -m pip install -r requirements.txt`. Set `SUPABASE_URL` and `SUPABASE_KEY` in the environment or enable notebook access to those names in Colab Secrets. Use your selected project's URL and a backend service-role credential from your secret store.
+
+```python
+from inventory_agent import InventoryService
+from inventory_agent.tools import build_tools
+
+service = InventoryService.from_environment()
+inventory = service.list_inventory()
+plan = service.plan_orders()
+tools = {tool.name: tool for tool in build_tools(service)}
+paper = tools["predict_stockout"].invoke({"sku": "PAPER"})
+```
+
+The 13 typed tools provide analysis, order drafts, simulated sending, and decision logging. Draft, send, and log take the current run ID. Draft retries reuse the same key and payload. A plan is a quote against a snapshot. The database revalidates prices, budget, and capacity when a draft is created.
+
+In a trusted notebook, `inventory_agent.notebook.reset_scenario(operator_connection, scenario)` calls the private reset through an explicitly supplied privileged psycopg connection to the same project. `inventory_agent.notebook.receive_due(service, run_id)` calls the receipt RPC after the operator advances the clock. Both utilities sit outside the tool registry.
+
+### Analysis assumptions
+
+- Demand uses the 90 calendar days ending yesterday, with missing days counted as zero, and annualization uses 365 days. Excluding an annotated sales ID discards the entire daily aggregate, including ordinary sales. The denominator stays at 90.
+- EOQ compares feasible pack quantities near the continuous result and at all-unit price, free-shipping, merchandise minimum, and cap boundaries. It accounts for per-order shipping in the applicable pricing regime and displays money to two decimal places.
+- Forecasts start on the simulated date and apply sent, unreceived order lines before that day's demand. Outstanding lines whose due dates have already passed are assumed available on the first forecast day. The 366-day projection uses exact quantities scaled by the 90-day denominator.
+- The planner prioritizes the earliest predicted stockouts and uses the scenario-validated effective lead from the database alongside master lead time. It picks one supplier per SKU, groups lines by supplier, and considers smaller packed quantities under budget. The plan reports gaps that remain before delivery. It plans through the deadline, counts unmet demand as backlog in its coverage calculation, and uses a greedy heuristic, so earlier choices can limit later combinations.
+
+### Migration and tests
+
+Supabase migration `20261130070529` is saved as `supabase/migrations/20261130070529_inventory_scheduled_receipts.sql`. It adds the due dates and quantities of sent, unreceived lines to the existing service-role-only snapshot. The deployed project's snapshot and grants were checked through MCP.
+
+Run `python -m unittest discover -s tests -v` from the repository root. The unit suite uses local fixtures and a mocked HTTP transport for the real Supabase SDK. For the PostgreSQL tests, explicitly set `TEST_DATABASE_URL` to an empty, disposable PostgreSQL database. Use an owner with permission to switch to the test roles below. Provision these roles on the disposable cluster before running the suite.
+
+```sql
+CREATE ROLE anon NOLOGIN;
+CREATE ROLE authenticated NOLOGIN;
+CREATE ROLE service_role NOLOGIN BYPASSRLS;
+```
+
+The integration suite skips when `TEST_DATABASE_URL` is absent, refuses a populated test database, and removes its test schemas after the run. It skips the hosted Supabase event-trigger permission migration on vanilla PostgreSQL. All 16 tests passed on Python 3.12.14 and disposable PostgreSQL 18.6, including the overlapping drafts that would otherwise total $20,010. The hosted Data API was exercised through a mock transport for SDK tests, while the hosted migration was verified through MCP.
+
+## Stage 3 Colab agent
+
+Open `inventory_agent_colab.ipynb` in Colab. The notebook installs pinned packages and contains the full application. For local edits, change the sources in `inventory_agent/` and regenerate with `python scripts/build_colab.py`. Run `python scripts/build_colab.py --check` to verify synchronization, syntax, unique cell IDs, and cleared outputs.
+
+Enable notebook access to `OPENAI_API_KEY`, `OPENAI_MODEL`, `SUPABASE_URL`, `SUPABASE_KEY`, and `SUPABASE_DB_URI` in Colab Secrets. Use the same Supabase project for both connections and the SSL Session pooler on port 5432. The database role needs checkpoint access and permission to run the private exercise reset and clock functions. The session validates the checkpoint version and makes a model tool-calling probe before the scenario can run. The probe calls OpenAI and does not execute the proposed tool.
+
+The model client uses the official OpenAI Chat Completions endpoint. The probe requires a single named `list_inventory` call with empty arguments. Normal agent turns leave tool choice to the model. If you previously ran the OpenAI SDK in the same Colab session, restart after any package upgrades so the pinned clients load together. A failed probe reports the exception types, available HTTP status, and allowlisted API details. Raw errors, request headers, and credentials are excluded.
+
+Use the reset cell to start each fresh scenario. Save the returned thread ID. To restore after restarting Colab, open a new session, leave reset blank, and use the follow-up cell with that ID. Use one session at a time per thread. If a write result is uncertain, inspect committed orders before retrying. The notebook has a read-only recovery action for incomplete checkpoints.
+
+Migration `20261130071529` is saved as `supabase/migrations/20261130071529_inventory_snapshot_orders.sql`. It adds existing order IDs, keys, status dates and lines to the service-role inventory snapshot so the agent can inspect committed orders before writing. The graph enforces analysis-only order access and the stable `scenario:supplier` key outside the model. Reset, receipt, clock advancement, and database credentials stay in the operator cells.
+
+For drafts, the graph inserts the active run ID and supplier idempotency key. It checks the requested quantities, budget, effective lead, deadline, and forecast against the current snapshot. It also blocks a proposed supplier when another affordable supplier can fill the same basket on time and improve the projected gap. This comparison keeps a requested consolidated basket together. A send takes an order ID previously observed in the turn and verified against the current database. Draft and send results are checked again after the RPC. Decision logs capture tool-derived evidence and the database outcome at the time of logging. The final purchase-order summary comes from a fresh database read and distinguishes drafts, sent orders, and unverified outcomes.
+
+Run `python -m unittest discover -s tests -v` locally. The scripted graph test executes the notebook's inline code in a new isolated interpreter without repository modules. The checkpoint test uses the explicitly configured disposable `TEST_DATABASE_URL` and two fresh Python processes to restore and continue one thread. It also checks that a mismatched migration fails without upgrading the schema. Live Colab setup, hosted session-pooler connectivity, and the five live model scenario runs must be exercised through the notebook.
