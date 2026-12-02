@@ -18,7 +18,7 @@ from supabase.lib.client_options import SyncClientOptions
 
 from .agent import TurnPolicy, build_agent, show_message, stream_turn, thread_config
 from .notebook import receive_due, reset_scenario
-from .service import InventoryService
+from .service import InventoryService, secret
 from .tools import build_tools
 
 
@@ -162,12 +162,24 @@ def _colab_secret(name):
 
 
 def open_colab_session():
-    """Load secrets inside this function and keep the connection for the session."""
-    api_key = _colab_secret("OPENAI_API_KEY")
-    model_id = _colab_secret("OPENAI_MODEL")
-    url = _colab_secret("SUPABASE_URL")
-    key = _colab_secret("SUPABASE_KEY")
-    uri = _colab_secret("SUPABASE_DB_URI")
+    """Open the existing session with Colab Secrets."""
+    return open_session(_colab_secret)
+
+
+def _configured_secret(name):
+    value = secret(name)
+    if not isinstance(value, str) or not value.strip():
+        raise RuntimeError(f"Set {name} in the environment or Colab Secrets.")
+    return value.strip()
+
+
+def open_session(load_secret=_configured_secret):
+    """Open the shared backend with settings loaded only on the server."""
+    api_key = load_secret("OPENAI_API_KEY")
+    model_id = load_secret("OPENAI_MODEL")
+    url = load_secret("SUPABASE_URL")
+    key = load_secret("SUPABASE_KEY")
+    uri = load_secret("SUPABASE_DB_URI")
     http = httpx.Client(timeout=httpx.Timeout(25, connect=8))
     conn = model = None
     try:
@@ -246,7 +258,7 @@ class NotebookSession:
             raise RuntimeError("Could not load the persisted thread. Check the checkpoint connection.") from None
         return config, policy, checkpoint
 
-    def run(self, thread_id, prompt, *, mode="analysis", require_history=False):
+    def run(self, thread_id, prompt, *, mode="analysis", require_history=False, emit=show_message):
         if mode not in {"analysis", "replenish"}:
             raise ValueError("Use analysis or replenish.")
         config, policy, checkpoint = self._thread(thread_id, mode)
@@ -256,11 +268,14 @@ class NotebookSession:
             raise RuntimeError(
                 "The previous turn is incomplete. Check current orders, then use recover_incomplete on this thread."
             )
-        stream_turn(self.graph, config, policy, prompt)
+        stream_turn(self.graph, config, policy, prompt, emit=emit)
+
+    def saved_messages(self, thread_id):
+        _, _, snapshot = self._thread(thread_id, "analysis")
+        return snapshot.values.get("messages", [])
 
     def show_saved_history(self, thread_id):
-        _, _, snapshot = self._thread(thread_id, "analysis")
-        for message in snapshot.values.get("messages", []):
+        for message in self.saved_messages(thread_id):
             show_message(message)
 
     def recover_incomplete(self, thread_id):

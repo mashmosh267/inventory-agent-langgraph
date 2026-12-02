@@ -109,3 +109,30 @@ Migration `20261130071529` is saved as `supabase/migrations/20261130071529_inven
 For drafts, the graph inserts the active run ID and supplier idempotency key. It checks the requested quantities, budget, effective lead, deadline, and forecast against the current snapshot. It also blocks a proposed supplier when another affordable supplier can fill the same basket on time and improve the projected gap. This comparison keeps a requested consolidated basket together. A send takes an order ID previously observed in the turn and verified against the current database. Draft and send results are checked again after the RPC. Decision logs capture tool-derived evidence and the database outcome at the time of logging. The final purchase-order summary comes from a fresh database read and distinguishes drafts, sent orders, and unverified outcomes.
 
 Run `python -m unittest discover -s tests -v` locally. The scripted graph test executes the notebook's inline code in a new isolated interpreter without repository modules. The checkpoint test uses the explicitly configured disposable `TEST_DATABASE_URL` and two fresh Python processes to restore and continue one thread. It also checks that a mismatched migration fails without upgrading the schema. Live Colab setup, hosted session-pooler connectivity, and the five live model scenario runs must be exercised through the notebook.
+
+## Homework 6 · Gradio interface
+
+Install the pinned dependencies with `python -m pip install -r requirements.txt` on Python 3.12. Set `OPENAI_API_KEY`, `OPENAI_MODEL`, `SUPABASE_URL`, `SUPABASE_KEY`, and `SUPABASE_DB_URI` in your environment using your secret store. Use the same dedicated Supabase project for the API and the PostgreSQL connection described above. Run this command from the repository root.
+
+```powershell
+python -m inventory_agent.gradio_ui
+```
+
+The browser opens the local app on loopback. In Colab, enable access to the same five names in Colab Secrets, run setup through **Open the Supabase and OpenAI session**, then set `LAUNCH_GRADIO = True` and run the launch cell. Use the inline interface or its Colab-proxied link. Both entry points disable Gradio public sharing.
+
+- Enter a message and click **Send**. Use **analysis** for read-only questions and **replenish** when explicitly requesting purchasing. The status indicator reports tool execution, and the app processes one operation at a time.
+- View the active scenario, simulated date, remaining budget in USD, and purchase order lines for the current run.
+- To start over, select a scenario and click **Reset scenario and clear orders**. This replaces the shared simulation run, clears its orders and decisions, and starts a new thread.
+- Enter a positive whole number and click **Advance clock and receive due orders**. The existing operator routine advances the date and receives due order lines. The simulation does not deduct sales during an advance.
+- Reload the standalone Gradio tab to continue the conversation while the app is running. Browser storage retains the thread ID, and the server rebuilds the chat from PostgreSQL-backed LangGraph checkpoints. Refreshing the Colab notebook page closes the embedded interface and requires relaunching it. Copy the ID from **Restore a saved thread** and use **Restore** after a relaunch or on another browser. The saved ID must belong to the active run.
+
+The UI is for a trusted operator with access to the local server or Colab runtime. Run one app per exercise database and close it before using notebook or SQL operator controls. If a turn stops partway through, inspect the refreshed orders and use the existing notebook recovery workflow before retrying. The UI uses the existing schema, migrations, and model tool registry.
+
+Install pytest with `python -m pip install pytest`, then run `python -m pytest -q`. To check the generated notebook, run `python scripts/build_colab.py --check`.
+
+### Manual acceptance in Google Colab
+
+- Launched Gradio and connected to Supabase. Scenario reset, inventory analysis, and clock advancement passed.
+- Restored conversation history using a saved thread ID, then verified that refreshing the standalone Gradio tab restored the conversation automatically.
+- Created and sent a simulated WEST order for 100 PAPER units at $560. The displayed budget dropped from $20,000 to $19,440. Advancing the clock to March 8 updated the order status to **Received**.
+- The first chat attempt stopped with a turn error. Retrying succeeded. The cause of the initial failure remains unknown.

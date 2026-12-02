@@ -1,0 +1,19 @@
+The Gradio UI launches successfully in Google Colab and displays the current simulation date, budget, and controls.
+
+However, when sending a message in analysis mode, the status displays:
+
+"Turn stopped. Check current orders and the conversation before retrying. A new conversation is open for the current run."
+
+No traceback appears in Colab.
+
+Investigate the root cause, especially the Gradio callbacks, session handling, thread IDs, and checkpoint restoration.
+
+Add safe diagnostic logging so that the underlying exception and traceback are visible in Colab without exposing credentials.
+
+Fix any confirmed bugs, add regression tests, run the full test suite, and regenerate and validate the Colab notebook.
+
+Save this prompt as prompts/06-gradio-debug.txt.
+
+Do not modify the live Supabase database or proceed to Task 2.
+
+Report the findings, changes, test results, and remaining manual checks.

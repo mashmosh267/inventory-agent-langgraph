@@ -46,6 +46,7 @@ client_modules = {
     "openai": "openai", "langchain_openai": "langchain-openai",
     "langchain_core": "langchain-core", "pydantic": "pydantic",
     "pydantic_core": "pydantic-core", "httpx": "httpx", "httpx2": "httpx2",
+    "gradio": "gradio", "gradio_client": "gradio-client",
 }
 loaded_versions = {
     package: getattr(sys.modules[module], "__version__", None) or installed_version(package)
@@ -81,9 +82,17 @@ Install packages, run the application cells, then open the session. If this runt
         cell("persistence", source("session"), inline=True),
         cell("scenarios-label", "## Scenario prompts and acceptance checks", markdown=True),
         cell("scenarios", source("scenarios"), inline=True),
+        cell("gradio-app", source("gradio_ui").split("\n\ndef main():", 1)[0], inline=True),
         cell("open-label", "## Open the Supabase and OpenAI session", markdown=True),
         cell("open-session", """session = open_colab_session()
 print("Checkpoint migration and model tool calling verified.")"""),
+        cell("gradio-label", """## Launch the Gradio interface
+
+Set `LAUNCH_GRADIO` to `True` and run the next cell. Open the inline app or its Colab proxy link. The controls operate on the shared exercise run. Close the UI before using the operator cells below. To restore a thread after a runtime restart, copy the ID from the app's restore panel before closing the runtime.""", markdown=True),
+        cell("launch-gradio", """LAUNCH_GRADIO = False
+if globals().get("gradio_app") is not None:
+    gradio_app.close()
+gradio_app = launch_gradio(session, inline=True) if LAUNCH_GRADIO else None"""),
         cell("reset-label", """## Reset explicitly for a new scenario
 
 Set `RESET_SCENARIO` to one of the five names printed below. A reset clears exercise orders and decisions and creates a new run and thread ID. Leave it blank when restoring a saved conversation.""", markdown=True),
@@ -126,6 +135,8 @@ if ADVANCE_DAYS:
         cell("close-label", "## Close the session connections", markdown=True),
         cell("close", """CLOSE_SESSION = False
 if CLOSE_SESSION:
+    if globals().get("gradio_app") is not None:
+        gradio_app.close()
     session.close()
     print("Connections closed.")"""),
     ]

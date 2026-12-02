@@ -140,6 +140,8 @@ def stream(script, gateway, mode, saver=None, thread_id="offline"):
 
 
 def exercise():
+    ui = app["build_gradio_app"](None)
+    assert {event.concurrency_limit for event in ui.fns.values()} == {1}
     gateway = Gateway(lose_first_response=True)
     service = app["InventoryService"](gateway)
     app["validate_model"](ScriptedModel([call("list_inventory", "probe")]), service)

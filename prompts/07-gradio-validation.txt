@@ -1,0 +1,32 @@
+Manual Colab validation of Task 1 was successful:
+
+- Gradio launched and connected to Supabase.
+- Scenario reset worked.
+- The agent successfully answered inventory analysis questions.
+- Conversation history was restored manually using a saved thread ID.
+- Clock advancement worked.
+- The agent created and sent a purchase order for 100 PAPER units from WEST for $560.
+- The displayed budget updated from $20,000 to $19,440.
+- Advancing the clock to March 8 changed the order status to Received.
+
+The first chat attempt failed, but retrying succeeded. I interrupted your previous debugging task.
+
+
+
+Check whether that interrupted task left any partial changes.
+
+
+
+The only remaining acceptance criterion is automatic conversation restoration after browser refresh without manually entering the thread ID. Verify this behavior, including the limitations of the embedded Colab interface.
+
+
+
+Do not implement Task 2 yet. Do not modify the live database.
+
+
+
+Report your findings and recommend any necessary fixes before making further changes.
+
+
+
+Preserve the exact prompts used in the numbered prompts directory, including the interrupted debugging prompt and this validation prompt.

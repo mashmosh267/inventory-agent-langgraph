@@ -1,0 +1,17 @@
+Final manual validation of Task 1 is complete.
+
+Automatic conversation restoration after refreshing the standalone Gradio browser tab worked successfully in the actual Colab environment, without manually entering the thread ID.
+
+Refreshing the Colab notebook page itself closes the embedded Gradio interface and requires relaunching it. Document this limitation in the README.
+
+All other manual acceptance checks passed. Document the initial transient chat failure and successful retry without claiming that its root cause was identified.
+
+Save this exact prompt as prompts/08-gradio-final-validation.txt.
+
+Document the manual validation results, review the current changes, and commit Task 1 on the homework-6 branch with the message:
+
+Complete Task 1 - Gradio UI and conversation persistence
+
+Do not merge into main, push changes, modify the live database, or begin Task 2 yet.
+
+Report the commit hash and Git status.

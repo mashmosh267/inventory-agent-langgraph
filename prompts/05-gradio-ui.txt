@@ -1,0 +1,59 @@
+Implement Task 1 – Gradio UI for the existing inventory agent.
+
+
+
+Work only on the homework-6 branch.
+
+
+
+First, inspect the existing implementation, particularly inventory_agent.py, the notebook, and the existing tests. Reuse the existing agent, tools, database connection, and checkpoint mechanism.
+
+
+
+Requirements:
+
+1. Build a Gradio browser interface that allows the inventory manager to communicate with the existing LangGraph agent.
+2. Preserve the conversation when the browser page is reloaded, using the existing thread ID and persistent checkpoints.
+3. Add a scenario selector and a reset button.
+4. Add a control that allows the user to advance the simulated clock.
+5. Reset and clock advancement must remain operator-only actions and must never be exposed as model tools.
+6. Display the current simulated date, remaining budget, and purchase orders belonging to the current run.
+7. Refresh the displayed simulation state after each agent response, scenario reset, and clock advancement.
+8. Display a clear processing status while the agent is executing tools, and prevent conflicting concurrent operations.
+9. Load credentials exclusively from Colab Secrets or environment variables. Never expose credentials in the browser, logs, or source code.
+10. Preserve existing business rules and functionality. Do not implement Tasks 2–5 yet.
+
+Save this complete prompt as prompts/05-gradio-ui.txt.
+
+
+
+Add appropriate automated tests for the new functionality. Run:
+
+
+
+python -m pytest -q
+
+
+
+Regenerate the self-contained Colab notebook and validate it. Update README.md with instructions for launching and using the Gradio interface.
+
+
+
+Do not modify previous migrations. If a database change is necessary, create a new migration and explain why.
+
+
+
+Do not reset or modify the live Supabase data during development or automated testing.
+
+
+
+At the end, report:
+
+- Files created or modified.
+- How conversation persistence works.
+- How to launch the Gradio interface.
+- Test results.
+- Notebook validation results.
+- Any limitations or remaining manual checks.
+
+Do not merge into main or publish changes yet.
