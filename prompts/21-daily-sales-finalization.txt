@@ -1,0 +1,28 @@
+Finalize Task 2 – Daily Sales Simulation.
+
+
+
+All nine live database acceptance criteria passed, and the two LLM response issues have been documented in run-log.md.
+
+
+
+Before committing:
+
+1. Run the complete pytest suite using the disposable PostgreSQL test database, not live Supabase.
+2. Regenerate the Colab notebook and verify that it is synchronized with the application source.
+3. Verify that the notebook contains no saved outputs or execution counts.
+4. Review all Task 2 changes and check for exposed credentials or secrets.
+5. Confirm that all Task 1 functionality remains intact.
+6. Save this exact prompt as prompts/21-daily-sales-finalization.txt.
+7. Update run-log.md with the final test results.
+8. If all checks pass, commit the Task 2 changes on the homework-6 branch with the message:
+
+Complete Task 2 - Daily sales simulation
+
+
+
+Report the test results, changed files, commit hash, and working tree status.
+
+
+
+Do not modify live Supabase, push to GitHub, merge into main, or begin Task 3.

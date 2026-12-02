@@ -1,0 +1,24 @@
+The Supabase MCP connection still fails after successful OAuth login and restarting Codex.
+
+
+
+Perform a clean OAuth reauthorization:
+
+1. Verify the Codex CLI executable and its version.
+2. Run `codex mcp logout supabase`.
+3. Run `codex mcp login supabase` and allow me to complete browser authorization.
+4. Verify that the existing MCP configuration and pinned project reference remain unchanged.
+
+Do not expose any OAuth tokens or credentials.
+
+
+
+Do not modify the database, apply migrations, or change application code.
+
+
+
+Save this exact prompt as prompts/14-supabase-clean-reauthorization.txt.
+
+
+
+Report the results.

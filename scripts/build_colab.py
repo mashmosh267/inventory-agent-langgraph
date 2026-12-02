@@ -128,7 +128,11 @@ If execution stopped during a write, inspect the current database orders before 
 if RECOVER_INCOMPLETE:
     print(json.dumps(session.service.list_inventory(), indent=2))
     session.recover_incomplete(thread_id)"""),
-        cell("clock-label", "## Advance the simulated clock and receive due orders", markdown=True),
+        cell("clock-label", """## Advance the simulated clock, sell inventory, and receive due orders
+
+Apply the daily sales migration before using this control. The current date is before today's sales. Advancing processes sales through the day before the new date and receives deliveries due on the new date. Deliveries arrive before sales on any processed day.
+
+For the no-order disruption check, reset to March 1 and advance seven days. PAPER has 20 reams left on March 8. Advance two more days to see 20 reams sold March 8 and zero sold March 9. Sales continue past March 15.""", markdown=True),
         cell("clock", """ADVANCE_DAYS = 0
 if ADVANCE_DAYS:
     print(session.advance_and_receive(thread_id, ADVANCE_DAYS))"""),

@@ -1,0 +1,38 @@
+Review and deploy the Task 2 migration to the existing Supabase project using the configured Supabase MCP connection.
+
+
+
+Before deployment:
+
+- Verify the target project is the existing inventory-agent Supabase project.
+- Review the migration 20261202000000_inventory_daily_sales.sql.
+- Verify migration compatibility with the current live schema and existing simulation state.
+- Confirm that historical seed data is preserved.
+- Confirm that the PAPER weekday pattern discrepancy and the chosen resolution are explicitly documented.
+- Review transaction safety, RLS, function permissions, and operator-only access.
+
+If any compatibility or security issue is found, stop and report it before deployment.
+
+
+
+Otherwise, apply only the new Task 2 migration.
+
+
+
+After deployment, perform read-only verification of the migration status, database schema, functions, and permissions.
+
+
+
+Do not reset the live scenario, advance the clock, create orders, or run destructive integration tests against live Supabase.
+
+
+
+Save this exact prompt as prompts/10-daily-sales-deployment.txt.
+
+
+
+Do not begin Task 3, commit, push, or merge yet.
+
+
+
+Report the deployment result, verification results, and any warnings or limitations.

@@ -1,0 +1,29 @@
+The Supabase MCP connection repeatedly fails with:
+
+
+
+OAuth token refresh failed: Failed to parse server response.
+
+
+
+Instead of using the SQL Editor manually, investigate an alternative direct PostgreSQL connection to our existing Supabase project.
+
+1. Check whether SUPABASE_DB_URI or another authorized PostgreSQL connection is already available locally, without printing any credentials.
+2. Check whether an existing PostgreSQL client or psycopg can be used.
+3. If a connection is available, perform read-only connectivity and project identity checks.
+4. If credentials are missing, explain exactly how I can provide them securely without exposing them in the chat or committing them to Git.
+5. Also investigate whether the installed Codex alpha version or MCP configuration could explain the OAuth failure.
+
+Keep the existing Supabase project and MCP configuration unchanged.
+
+
+
+Do not apply migrations, modify the database, or change application code yet.
+
+
+
+Save this exact prompt as prompts/16-supabase-alternative-connection.txt.
+
+
+
+Report the available connection methods and recommend the fastest secure deployment path.

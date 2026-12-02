@@ -1,0 +1,11 @@
+The Supabase MCP OAuth token refresh failed.
+
+Help me reauthorize the existing Supabase MCP connection using the Codex CLI.
+
+Locate the installed Codex executable and initiate the Supabase MCP OAuth login using `codex mcp login supabase`.
+
+Keep the existing MCP configuration and pinned project reference unchanged.
+
+Do not apply migrations or modify the database yet.
+
+Save this exact prompt as prompts/11-supabase-reauthorization.txt.

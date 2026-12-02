@@ -1,0 +1,17 @@
+The encrypted PostgreSQL connection credential is now stored at:
+
+\~/.codex/inventory-supabase-db-uri.dpapi
+
+Use Windows DPAPI under my current Windows user account to access it securely.
+
+Connect directly to PostgreSQL using psycopg and the Supabase session pooler, without using MCP.
+
+Perform read-only preflight checks against the existing Supabase database, including project identity, migration history, current simulation state, schema compatibility, RLS, and operator permissions.
+
+Do not display or log the credential or full connection URI. Keep decrypted credentials in memory only.
+
+Do not apply any migration or change live database data yet.
+
+Save this exact prompt as prompts/17-direct-postgres-preflight.txt.
+
+Report the preflight results and whether Task 2 is safe to deploy.

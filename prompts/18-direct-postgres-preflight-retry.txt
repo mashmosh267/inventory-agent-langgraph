@@ -1,0 +1,11 @@
+I have replaced the encrypted DPAPI credential with the correct Session pooler URI from the existing inventory-agent Supabase project.
+
+Retry the read-only PostgreSQL preflight according to prompts/17-direct-postgres-preflight.txt.
+
+Verify that the project reference matches haxyeavqyigqngbutwlk.
+
+Do not expose credentials, apply migrations, or modify live data.
+
+Save this exact prompt as prompts/18-direct-postgres-preflight-retry.txt.
+
+Report the results.

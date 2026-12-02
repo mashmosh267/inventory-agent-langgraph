@@ -1,0 +1,13 @@
+I have restarted the Codex application after successfully reauthorizing the Supabase MCP connection.
+
+Verify that the active branch is homework-6 and that all Task 2 changes are preserved.
+
+Test the Supabase MCP connection again using read-only operations.
+
+If the connection succeeds, resume the deployment according to prompts/12-daily-sales-deployment-retry.txt.
+
+If the connection fails, stop and report the exact error.
+
+Save this exact prompt as prompts/13-daily-sales-deployment-after-restart.txt.
+
+Do not begin Task 3, commit, push, or merge.

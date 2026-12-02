@@ -1,0 +1,11 @@
+Clean Supabase MCP OAuth reauthorization succeeded, and I have restarted Codex.
+
+Test the Supabase MCP connection using read-only operations.
+
+If successful, resume the Task 2 deployment according to prompts/12-daily-sales-deployment-retry.txt, including all pre-deployment security and compatibility checks.
+
+If the connection fails again, stop and report the exact error. Do not attempt another OAuth login.
+
+Save this exact prompt as prompts/15-supabase-connection-verification.txt.
+
+Do not begin Task 3, commit, push, or merge.

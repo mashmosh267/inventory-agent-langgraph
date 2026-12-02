@@ -1,0 +1,17 @@
+The Supabase MCP OAuth reauthorization completed successfully.
+
+Resume the Task 2 deployment according to prompts/10-daily-sales-deployment.txt.
+
+Verify the live project identity, schema compatibility, current simulation state, operator permissions, RLS, and function permissions before applying the migration.
+
+Specifically resolve the previously identified compatibility concern regarding access to the new private function and unmet-demand table.
+
+If all checks pass, apply the Task 2 migration and perform read-only post-deployment verification.
+
+If any compatibility or security issue remains, stop and report it.
+
+Save this exact prompt as prompts/12-daily-sales-deployment-retry.txt.
+
+Do not reset the simulation, advance the clock, begin Task 3, commit, push, or merge.
+
+Report the deployment and verification results.

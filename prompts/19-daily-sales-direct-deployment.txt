@@ -1,0 +1,47 @@
+The read-only PostgreSQL preflight passed successfully. I authorize the deployment of Task 2.
+
+
+
+Use the existing encrypted DPAPI credential and the verified SSL session-pooler connection to project haxyeavqyigqngbutwlk.
+
+
+
+Before applying the migration, recheck the project identity and migration prerequisites.
+
+
+
+Apply only:\
+supabase/migrations/20261202000000_inventory_daily_sales.sql
+
+
+
+Ensure the migration is correctly recorded in the Supabase migration history. Apply the migration and its history record atomically where supported, and roll back if any step fails.
+
+
+
+After deployment, perform read-only verification of:
+
+- Migration history.
+- New database functions and tables.
+- RLS and operator permissions.
+- Preservation of all 2,160 historical sales records.
+- Preservation of the current simulation state.
+- Compatibility with the regenerated Colab notebook.
+
+Do not expose credentials or the full connection URI.
+
+
+
+Do not reset the simulation, advance the clock, create orders, or run destructive tests against the live database.
+
+
+
+Save this exact prompt as prompts/19-daily-sales-direct-deployment.txt.
+
+
+
+Do not begin Task 3, commit, push, or merge yet.
+
+
+
+Report the deployment result and all post-deployment verification results.

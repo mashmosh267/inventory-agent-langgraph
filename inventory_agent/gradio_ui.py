@@ -109,7 +109,7 @@ def build_gradio_app(session):
             return refresh(thread_id, "Enter a positive whole number of days.")
         try:
             result = session.advance_and_receive(thread_id, int(days))
-            status = f"Clock advanced. Received {result['received_lines']} order lines."
+            status = f"Clock advanced and daily sales recorded. Received {result['received_lines']} order lines."
         except Exception:
             status = "Clock or receipt outcome could not be verified. Check the date and orders before retrying."
         return refresh(thread_id, status)

@@ -17,7 +17,7 @@ from supabase import create_client
 from supabase.lib.client_options import SyncClientOptions
 
 from .agent import TurnPolicy, build_agent, show_message, stream_turn, thread_config
-from .notebook import receive_due, reset_scenario
+from .notebook import reset_scenario
 from .service import InventoryService, secret
 from .tools import build_tools
 
@@ -290,17 +290,12 @@ class NotebookSession:
             raise ValueError("Advance by a positive integer number of days.")
         try:
             row = self.connection.execute(
-                "SELECT inventory.advance_clock(%s,%s) AS sim_date", (policy.run_id, days)
+                "SELECT sim_date, received_lines FROM inventory.advance_simulation(%s,%s)",
+                (policy.run_id, days),
             ).fetchone()
         except Exception:
             raise RuntimeError("Clock advance outcome uncertain. Check the live date before advancing again.") from None
-        try:
-            count = receive_due(self.service, policy.run_id)
-        except Exception:
-            raise RuntimeError(
-                "The clock advanced. Receipt outcome is uncertain. Inspect inventory before retrying receipt without another advance."
-            ) from None
-        return {"sim_date": row["sim_date"].isoformat(), "received_lines": count}
+        return {"sim_date": row["sim_date"].isoformat(), "received_lines": row["received_lines"]}
 
     def close(self):
         try:

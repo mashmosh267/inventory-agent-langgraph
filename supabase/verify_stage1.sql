@@ -85,10 +85,9 @@ begin
   reset role;
   perform inventory.advance_clock(r,3);
   set local role service_role;
-  assert public.inventory_receive_due(r) = 1;
   assert public.inventory_receive_due(r) = 0;
   assert (public.inventory_snapshot() #>> '{products,0,on_order}')::integer = 500;
-  assert (select on_hand from inventory.stock where sku = 'PAPER') = 260;
+  assert (select on_hand from inventory.stock where sku = 'PAPER') = 198;
   perform public.inventory_record_decision(r,'Use West to meet the deadline.');
   assert (select count(*) from inventory.agent_decisions) = 1;
   reset role;

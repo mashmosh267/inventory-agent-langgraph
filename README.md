@@ -30,7 +30,7 @@ Call these RPCs from a trusted server using its service-role credential from dep
 - `inventory_receive_due(p_run_id)` receives due lines and returns the number newly received. `on_order` counts sent, unreceived units, while the budget and cumulative caps continue to include received orders.
 - `inventory_record_decision(p_run_id, p_decision)` saves a decision against the current run.
 
-An operator calls `select inventory.reset_demo('disruption');` to choose a scenario, replace the demo fixtures, and clear demo transactions. The reset preserves the separate conversation checkpoint tables. An operator calls `select inventory.advance_clock(<run_uuid>, 3);` from a privileged SQL session to move the clock forward three calendar days. Clock advancement does not simulate sales or automatically receive orders. The deadline is a planning target, so the exercise can show when a proposed order would arrive late.
+An operator calls `select inventory.reset_demo('disruption');` to choose a scenario, replace the demo fixtures, and clear demo transactions. The reset preserves the separate conversation checkpoint tables. An operator calls `select inventory.advance_clock(<run_uuid>, 3);` from a privileged SQL session to advance three days, process sales, and receive due orders. The deadline is a planning target, so the exercise can show when a proposed order would arrive late.
 
 ## Checkpoint storage
 
@@ -71,7 +71,7 @@ paper = tools["predict_stockout"].invoke({"sku": "PAPER"})
 
 The 13 typed tools provide analysis, order drafts, simulated sending, and decision logging. Draft, send, and log take the current run ID. Draft retries reuse the same key and payload. A plan is a quote against a snapshot. The database revalidates prices, budget, and capacity when a draft is created.
 
-In a trusted notebook, `inventory_agent.notebook.reset_scenario(operator_connection, scenario)` calls the private reset through an explicitly supplied privileged psycopg connection to the same project. `inventory_agent.notebook.receive_due(service, run_id)` calls the receipt RPC after the operator advances the clock. Both utilities sit outside the tool registry.
+In a trusted notebook, `inventory_agent.notebook.reset_scenario(operator_connection, scenario)` calls the private reset through an explicitly supplied privileged psycopg connection to the same project. `inventory_agent.notebook.receive_due(service, run_id)` calls the standalone receipt RPC for the current date. Clock advancement already receives due deliveries. These operator controls sit outside the tool registry.
 
 ### Analysis assumptions
 
@@ -123,7 +123,7 @@ The browser opens the local app on loopback. In Colab, enable access to the same
 - Enter a message and click **Send**. Use **analysis** for read-only questions and **replenish** when explicitly requesting purchasing. The status indicator reports tool execution, and the app processes one operation at a time.
 - View the active scenario, simulated date, remaining budget in USD, and purchase order lines for the current run.
 - To start over, select a scenario and click **Reset scenario and clear orders**. This replaces the shared simulation run, clears its orders and decisions, and starts a new thread.
-- Enter a positive whole number and click **Advance clock and receive due orders**. The existing operator routine advances the date and receives due order lines. The simulation does not deduct sales during an advance.
+- Enter a positive whole number and click **Advance clock and receive due orders**. The app processes daily sales through yesterday and receives orders due today. The simulation date, budget, and orders refresh when the operation finishes.
 - Reload the standalone Gradio tab to continue the conversation while the app is running. Browser storage retains the thread ID, and the server rebuilds the chat from PostgreSQL-backed LangGraph checkpoints. Refreshing the Colab notebook page closes the embedded interface and requires relaunching it. Copy the ID from **Restore a saved thread** and use **Restore** after a relaunch or on another browser. The saved ID must belong to the active run.
 
 The UI is for a trusted operator with access to the local server or Colab runtime. Run one app per exercise database and close it before using notebook or SQL operator controls. If a turn stops partway through, inspect the refreshed orders and use the existing notebook recovery workflow before retrying. The UI uses the existing schema, migrations, and model tool registry.
@@ -136,3 +136,15 @@ Install pytest with `python -m pip install pytest`, then run `python -m pytest -
 - Restored conversation history using a saved thread ID, then verified that refreshing the standalone Gradio tab restored the conversation automatically.
 - Created and sent a simulated WEST order for 100 PAPER units at $560. The displayed budget dropped from $20,000 to $19,440. Advancing the clock to March 8 updated the order status to **Received**.
 - The first chat attempt stopped with a turn error. Retrying succeeded. The cause of the initial failure remains unknown.
+
+## Homework 6 · Daily sales
+
+The Gradio and notebook clock controls require `20261202000000_inventory_daily_sales.sql`. If the existing operator connection uses a non-owner role, provision its access to the new private function and unmet-demand table alongside its reset and stock permissions. Start a fresh scenario after applying the migration to exercise the new clock from March 1. Runs advanced before the migration retain their inventory and date, and the migration leaves earlier simulation dates without generated sales rows.
+
+The current simulated date represents today before sales. Advancing from March 1 to March 8 processes March 1–7 for all 12 products, including products outside the scenario's analysis scope. Due deliveries arrive before sales on their arrival day. Deliveries due March 8 arrive during that advance, and March 8 sales wait for the next advance. Actual sales are capped at stock. Each processed SKU and date gets a history row, and shortages are recorded separately in `inventory.unmet_demand` for operator inspection. Reset replaces the generated rows with the original historical seed and removes the shortages.
+
+For the no-order disruption exercise, PAPER starts at 160. March 1–7 sales are 20, 22, 20, 20, 22, 24, and 12 reams. On March 8 before sales, 20 remain. Advance to March 10 to observe 20 sold on March 8 and zero sold against demand of 22 on March 9. The rolling 90-day demand estimate on March 10 includes these actual sales and ends March 9. The forecast starts from current stock, projects from the demand estimate, and applies future scheduled receipts before that day's demand. Daily simulation continues after the March 15 purchasing deadline.
+
+The historical PAPER seed uses 13, 15, 22, 23, 24, 22, and 21 reams from Sunday through Saturday. Task 2 specifies the different sequence above for simulated PAPER sales. Both total 140 per week. All other products use the seed's weekday formula, and the historical rows, including the one-off PENS workshop purchase, retain their original values.
+
+See [the Task 2 run log](run-log.md) for the expectations updated by this change.

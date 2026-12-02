@@ -1,0 +1,56 @@
+We completed manual Task 2 validation through the updated Colab Gradio interface.
+
+
+
+The simulation was reset to disruption on March 1 and advanced without placing any orders to March 8, March 10, and finally March 17.
+
+
+
+Observed results:
+
+- Initial PAPER stock: 160.
+- March 1–7 daily sales: 20, 22, 20, 20, 22, 24, 12.
+- PAPER stock on March 8: 20.
+- March 8 actual sales: 20.
+- March 9 actual sales: 0.
+- PAPER stock on March 10: 0.
+- The agent reported 1,790 units sold over the rolling 90-day period ending March 9, average daily demand 19.89, and annual demand 7,259.44.
+
+Two agent response issues were observed:
+
+- It incorrectly summed the seven daily sales values as 120 instead of 140.
+- When asked about all products after March 15, it reported only PAPER sales and incorrectly inferred that daily sales had stopped.
+
+Use the existing encrypted DPAPI credential and direct PostgreSQL connection to perform read-only verification against live Supabase.
+
+
+
+Verify:
+
+1. Current simulated date is March 17, 2026.
+2. Exactly one sales row per product per day exists for March 1–16, with 192 generated sales rows in total.
+3. PAPER daily sales for March 1–7 total 140.
+4. PAPER sales on March 8 and March 9 are 20 and 0 respectively.
+5. PAPER unmet demand on March 9 is exactly 22.
+6. No product has negative stock.
+7. Calculate the exact rolling 90-day PAPER sales total as of March 10 and compare it with the agent's reported demand figures.
+8. List actual sales for all 12 products on March 15 and March 16, identifying products with positive sales after March 15.
+9. Verify historical seed data remains unchanged.
+
+Distinguish database or tool implementation defects from incorrect LLM responses.
+
+
+
+Document the manual validation results, including failures, in run-log.md.
+
+
+
+Save this exact prompt as prompts/20-daily-sales-final-validation.txt.
+
+
+
+Do not modify application code, reset the simulation, advance the clock, modify live data, commit, or begin Task 3 yet.
+
+
+
+Report each acceptance criterion as PASS or FAIL with supporting evidence.

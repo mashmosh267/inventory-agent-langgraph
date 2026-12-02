@@ -1,0 +1,79 @@
+Implement Task 2 – Sales continue over time.
+
+
+
+Continue working on the homework-6 branch from the completed Task 1 commit.
+
+
+
+First inspect the existing database migrations, sales history seed generation, clock advancement functions, demand estimation, stockout projection, scenario reset logic, and tests.
+
+
+
+Requirements:
+
+1. Extend clock advancement so that every product sells daily according to the same weekly demand pattern used in the original sales history seed.
+2. Follow the day convention precisely: the current simulated date represents today, before today's sales. Advancing from day A to day B processes sales for days A through B-1. Deliveries due on a day must arrive before that day's sales. Preserve the existing behavior of receiving deliveries due on the new current date without processing that date's sales.
+3. Record one sales history row per product per processed day, including days with zero actual sales.
+4. Actual sales must never exceed available stock. Record unmet demand separately and never allow negative inventory.
+5. Ensure scenario reset removes generated simulation sales and unmet demand records and restores the original scenario baseline without damaging historical seed data.
+6. Continue daily sales beyond March 15 using the same weekly pattern.
+7. Ensure estimate_demand uses the rolling 90-day period preceding the current simulated date, including newly generated actual sales.
+8. Implement database changes through new migrations only. Make clock advancement transactional and prevent duplicate sales records or inconsistent stock updates.
+9. Keep reset and clock advancement operator-only. Do not expose arbitrary SQL or new clock controls to the model.
+
+Acceptance tests:
+
+- Starting on March 1 with 160 PAPER reams and no orders, advance to March 8.
+- Verify one sales row per product per day for March 1 through March 7.
+- Verify PAPER daily sales of 20, 22, 20, 20, 22, 24, and 12 reams, totaling 140, leaving 20 reams in stock.
+- Advance to March 10. Verify 20 reams sold on March 8, zero sold on March 9, and 22 reams of unmet demand on March 9.
+- Verify that deliveries can be sold on their arrival day.
+- Verify that sales continue beyond March 15.
+- Verify that estimate_demand on March 10 includes new sales within the preceding 90 days.
+- Test reset behavior, duplicate prevention, and consistency between advancing multiple days at once and advancing one day at a time.
+
+If existing seed data differs from the required weekly pattern, investigate and report the discrepancy rather than silently changing expected results.
+
+
+
+Update earlier tests and demonstrations that assumed clock advancement did not generate sales. Document exactly which expectations changed and why in the run log.
+
+
+
+Preserve the completed Gradio functionality.
+
+
+
+Save this exact prompt as prompts/09-daily-sales.txt.
+
+
+
+Run python -m pytest -q, including database integration tests against a disposable PostgreSQL database where possible. Never run destructive tests against the live Supabase project.
+
+
+
+Regenerate and validate the self-contained Colab notebook.
+
+
+
+Update README.md and relevant scenario documentation.
+
+
+
+Prepare the new migration but do not apply it to the live Supabase database yet.
+
+
+
+Do not implement Tasks 3–5, commit, push, or merge yet.
+
+
+
+Report:
+
+- Implementation details and design decisions.
+- New migration files.
+- Acceptance test results.
+- Updated previous tests and demonstrations.
+- Notebook validation results.
+- Any discrepancies, skipped tests, or remaining manual checks.
