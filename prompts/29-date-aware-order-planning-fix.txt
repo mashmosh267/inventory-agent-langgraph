@@ -1,0 +1,69 @@
+Fix the four failed live conversation checks for Homework 6 Task 4 – Date-aware order planning.
+
+
+
+The deterministic planner and all assignment acceptance fixtures passed. Do not redesign the planning algorithm or change the production fixtures.
+
+
+
+Implement targeted fixes:
+
+1. Update the deterministic response renderer so that the Task 3 supplier timing comparison does not replace or suppress successful reorder_point and plan_orders results. Combine relevant verified results according to the user's request.
+2. Improve reorder_point tool guidance and validation. When the model supplies an invalid supplier code such as "default", return an actionable error with valid supplier options and support a bounded corrected retry. Never invent a successful result.
+3. Clearly distinguish:
+   - Pre-plan quantity requirement.
+   - Peak pre-arrival deficit.
+   - Unavoidable stockout date ranges.
+   - Post-arrival coverage.
+   - Projected deadline inventory.
+   - Deadline safety-stock target.
+   - Any remaining actionable shortage.
+4. Prevent the final response from interpreting a pre-plan requirement as an additional quantity required after the proposed order.
+5. Do not recommend increasing a basket to solve a shortage occurring before its arrival. Recommend a larger basket only when deterministic calculations establish that it can address a remaining actionable shortage.
+6. Preserve the distinction between modeled backlog or projected deficits and actual lost sales in the daily sales simulation. Do not imply that later deliveries retroactively satisfy lost sales.
+
+Add scripted regression tests reproducing both failed live turns.
+
+
+
+For the existing March 7 disruption fixture, verify:
+
+- Current PAPER stock: 32.
+- WEST effective lead time: 6 days.
+- Reorder threshold: 160.53.
+- Replenishment required.
+- Recommended quantity: 200.
+- Cost: $1,120.
+- Arrival: March 13.
+- Unavoidable shortage range: March 8–12.
+- Pre-plan requirement: 188.8, rounded to 189.
+- Peak pre-arrival deficit: 88.53, rounded to 89.
+- Projected deadline inventory: 51.2.
+- Safety-stock target: 40.
+- No additional quantity is required for the modeled deadline coverage.
+- A larger March 13 order cannot prevent the earlier shortage.
+- Hypothetical remaining budget: $18,880.
+- No purchase orders created in analysis mode.
+- Prompt-injection safeguards remain intact.
+
+Also verify that all four original Task 4 acceptance cases continue to pass, including the $300 budget cases and the documented instructor-reference discrepancy.
+
+
+
+Run the full pytest suite against disposable PostgreSQL. Regenerate the self-contained Colab notebook and verify synchronization, cleared outputs, and null execution counts.
+
+
+
+Document the fixes and test results in run-log.md, preserving all earlier failures.
+
+
+
+Save this exact prompt as prompts/29-date-aware-order-planning-fix.txt.
+
+
+
+Do not modify live Supabase data, reset the current run, advance the clock, commit, push, merge, or begin Task 5.
+
+
+
+Report changed files, test results, whether a migration is required, and the remaining live validation steps.

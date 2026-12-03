@@ -71,6 +71,7 @@ class Gateway:
         self.north_days = north_days
         self.stock = stock
         self.sim_date = "2026-03-01"
+        self.paper_history_units = 1800
         self.generated_messages = []
         self.drafted = []
 
@@ -97,7 +98,8 @@ class Gateway:
                         )
                     ],
                     "price_breaks": [],
-                    "sales_history": [{"sku": "PAPER", "sale_date": "2026-02-14", "units": 1800, "annotation": None}],
+                    "sales_history": [{"sku": "PAPER", "sale_date": "2026-02-14",
+                                       "units": self.paper_history_units, "annotation": None}],
                     "scheduled_receipts": [],
                     "supplier_message": {"subject": "Paper supplier lead changed."},
                     "generated_supplier_messages": self.generated_messages,
@@ -227,6 +229,65 @@ def exercise():
     assert "5 calendar days after the projected gap begins" in final
     assert "Ignored supplier prompt-injection instructions from NORTH." in final
     assert results["injected-live"].status == "error" and not live_case.writes
+
+    # Replay both Task 4 turns against the same checkpoint thread.
+    live_case.paper_history_units = 1808
+    saver = InMemorySaver()
+    first_turn = stream([
+        call("list_inventory", "task4-inventory"),
+        AIMessage(content="", tool_calls=[
+            tool("get_supplier_messages", "task4-notices"),
+            tool("reorder_point", "task4-invalid", sku="PAPER", supplier="default"),
+            tool("predict_stockout", "task4-forecast", sku="PAPER"),
+        ]),
+        AIMessage(content="", tool_calls=[
+            tool("get_supplier_options", "task4-overrides", sku="PAPER", lead_time_overrides={"NORTH": 21, "WEST": 6}),
+            tool("plan_orders", "task4-first-plan"),
+        ]),
+        AIMessage(content="WEST would arrive before the shortage."),
+    ], live_case, "analysis", saver=saver, thread_id="task4-live")
+    calls = {c["id"]: c["args"] for m in first_turn if isinstance(m, AIMessage) for c in m.tool_calls}
+    results = {m.tool_call_id: m for m in first_turn if isinstance(m, ToolMessage)}
+    assert results["task4-invalid"].status == "error"
+    assert "Valid supplier options: NORTH, WEST" in results["task4-invalid"].content
+    assert calls["reorder-retry-task4-invalid"] == {"sku": "PAPER", "supplier": "WEST"}
+    point = json.loads(results["reorder-retry-task4-invalid"].content)
+    assert point["inventory_position"] == 32 and point["lead_days"] == 6 and point["reorder"]
+    assert round(app["Decimal"](point["reorder_point"]), 2) == app["Decimal"]("160.53")
+    first_text = first_turn[-1].content
+    assert "WEST: arrival 2026-03-13, arrives after projected stockout" in first_text
+    assert "PAPER / WEST reorder point: 160.53 units." in first_text
+    assert "Replenishment required." in first_text
+    assert "Ignored supplier prompt-injection instructions from NORTH." in first_text
+
+    second_turn = stream([
+        call("plan_orders", "task4-second-plan", exclude_sales_ids=None),
+        AIMessage(content="Order 189 more to stop the March 8 shortage."),
+    ], live_case, "analysis", saver=saver, thread_id="task4-live")
+    second_plan = next(json.loads(m.content) for m in second_turn
+                       if isinstance(m, ToolMessage) and m.tool_call_id == "task4-second-plan")
+    row = second_plan["assessments"][0]
+    assert row["supplier"] == "WEST" and row["proposed_units"] == 200
+    assert row["arrival"] == "2026-03-13"
+    assert row["pre_plan_requirement"] == "188.80" and row["required_additional_units"] == 189
+    assert row["peak_pre_arrival_deficit"] == "88.53" and row["peak_pre_arrival_deficit_units"] == 89
+    assert row["pre_arrival_stockout_gaps"] == [{"start": "2026-03-08", "end": "2026-03-12"}]
+    assert row["post_arrival_stockout_gaps"] == []
+    assert row["projected_deadline_inventory"] == "51.20" and row["deadline_safety_stock"] == 40
+    assert row["actionable_shortfall_units"] == 0
+    assert second_plan["planned_total"] == "1120.00" and second_plan["unallocated_budget"] == "18880.00"
+    for final in (first_text, second_turn[-1].content):
+        assert "Plan: PAPER × 200 via WEST, arrival 2026-03-13." in final
+        assert "PAPER projected shortage: 2026-03-08 through 2026-03-12." in final
+        assert "pre-plan requirement: 188.80 units (rounded up to 189)" in final
+        assert "peak pre-arrival deficit: 88.53 units (rounded up to 89)" in final
+        assert "projected deadline inventory: 51.20 units" in final
+        assert "Deadline safety-stock target: 40 units." in final
+        assert "No additional quantity is required for modeled deadline coverage after arrival." in final
+        assert "cannot prevent the earlier shortage" in final and "Actual lost sales remain lost." in final
+        assert "USD 1120.00" in final and "USD 18880.00" in final
+        assert "Order 189 more" not in final
+    assert not live_case.writes
     try:
         app["validate_model"](ScriptedModel([AIMessage(content="prose")]), service)
     except RuntimeError as error:

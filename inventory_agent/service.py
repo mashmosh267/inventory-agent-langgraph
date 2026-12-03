@@ -19,6 +19,14 @@ class SupplierOverrideError(ValueError):
                          "Fixed scenario delays are already applied.")
 
 
+class ReorderSupplierError(ValueError):
+    def __init__(self, sku, suppliers):
+        self.suppliers = suppliers
+        choices = ", ".join(suppliers) or "none"
+        super().__init__(f"Use an eligible supplier code for {sku}. Valid supplier options: {choices}. "
+                         "Retry reorder_point with one of those codes.")
+
+
 def money(value):
     return format(value.quantize(CENT, rounding=ROUND_HALF_UP), ".2f")
 
@@ -42,21 +50,41 @@ def eoq(annual_demand, ordering_cost, holding_cost):
     return (2 * annual_demand * ordering_cost / holding_cost).sqrt()
 
 
-def forecast(start, on_hand, units_90, receipts, days=366):
-    """Apply receipts before daily demand, using exact 1/90-unit accounting."""
-    if units_90 == 0:
-        return None
+def projected_balances(start, on_hand, units_90, receipts, days):
+    """Yield each day's closing balance in 1/90 units, carrying shortages as backlog."""
     remaining = on_hand * DAYS
     arrivals = defaultdict(int)
     for due, units in receipts:
         arrivals[max(start, due)] += units
     for offset in range(days):
         day = start + timedelta(days=offset)
-        remaining += arrivals[day] * DAYS
-        if remaining < units_90:
-            return day
-        remaining -= units_90
-    return None
+        remaining += arrivals[day] * DAYS - units_90
+        yield remaining
+
+
+def forecast(start, on_hand, units_90, receipts, days=366):
+    """Apply receipts before daily demand, using exact 1/90-unit accounting."""
+    if units_90 == 0:
+        return None
+    return next(
+        (start + timedelta(days=offset)
+         for offset, balance in enumerate(projected_balances(start, on_hand, units_90, receipts, days))
+         if balance < 0),
+        None,
+    )
+
+
+def stockout_gaps(start, levels):
+    gaps = []
+    for offset, balance in enumerate(levels):
+        if balance >= 0:
+            continue
+        day = start + timedelta(days=offset)
+        if gaps and gaps[-1][1] + timedelta(days=1) == day:
+            gaps[-1][1] = day
+        else:
+            gaps.append([day, day])
+    return [{"start": first.isoformat(), "end": last.isoformat()} for first, last in gaps]
 
 
 def secret(name):
@@ -335,13 +363,27 @@ class InventoryService:
     def reorder_point(self, sku, supplier, exclude_sales_ids=None):
         s = self._snapshot()
         _, units_90, _, _ = self._demand(s, sku, exclude_sales_ids)
-        lead = self._offer(s, supplier, sku)["effective_lead_days"]
+        suppliers = sorted({offer["supplier"] for offer in s["offers"] if offer["sku"] == sku})
+        if supplier not in suppliers:
+            raise ReorderSupplierError(sku, suppliers)
+        offer = self._with_reported_lead(self._offer(s, supplier, sku), self._delay_reports(s).get((supplier, sku)))
+        lead = offer["effective_lead_days"]
         p = self._product(s, sku)
-        position = p["on_hand"] + p["on_order"]
+        start = date.fromisoformat(s["state"]["sim_date"])
+        arrival = start + timedelta(days=lead)
+        receipts = self._receipts(s, sku)
+        due_by_arrival = sum(units for due, units in receipts if due <= arrival)
+        position = p["on_hand"] + due_by_arrival
+        first = forecast(start, p["on_hand"], units_90, receipts)
+        early_gap = first is not None and first < arrival
         point_scaled = units_90 * lead + p["safety_stock"] * DAYS
         return {"sku": sku, "supplier": supplier, "lead_days": lead,
                 "reorder_point": str(Decimal(point_scaled) / DAYS), "inventory_position": position,
-                "reorder": position * DAYS <= point_scaled}
+                "supplier_arrival": arrival.isoformat(), "receipts_by_arrival": due_by_arrival,
+                "receipts_after_arrival": sum(units for due, units in receipts if due > arrival),
+                "projected_stockout_date": first.isoformat() if first else None,
+                "stockout_before_supplier_arrival": early_gap,
+                "reorder": early_gap or position * DAYS <= point_scaled}
 
     @staticmethod
     def _receipts(snapshot, sku):
@@ -511,17 +553,18 @@ class InventoryService:
                 assessment["reason"] = "Planning window elapsed." if days <= 0 else "Zero demand."
                 continue
 
-            arrivals = defaultdict(int)
-            for due, units in receipts:
-                arrivals[max(start, due)] += units
-            levels = []
-            balance = p["on_hand"] * DAYS
-            for offset in range(days):
-                balance += arrivals[start + timedelta(days=offset)] * DAYS - units_90
-                levels.append(balance)
+            deadline_receipts = [(due, units) for due, units in receipts if due <= deadline]
+            levels = list(projected_balances(start, p["on_hand"], units_90, deadline_receipts, days))
             safety = p["safety_stock"] * DAYS
             need = max(0, -min(levels), safety - levels[-1])
+            assessment.update(
+                receipts_by_deadline=sum(units for _, units in deadline_receipts),
+                receipts_after_deadline=sum(units for due, units in receipts if due > deadline),
+                required_additional_units=ceil(Decimal(need) / DAYS),
+                pre_plan_requirement=str(round(Decimal(need) / DAYS, 2)),
+            )
             if not need:
+                self._plan_coverage(assessment, start, levels, safety)
                 assessment["reason"] = "Scheduled inventory covers demand and deadline safety stock."
                 continue
 
@@ -549,23 +592,29 @@ class InventoryService:
                     if basket["merchandise"] < minimum or spent + incremental > budget:
                         continue
                     arrival = start + timedelta(days=lead)
-                    remaining_gap = forecast(start, p["on_hand"], units_90, [*receipts, (arrival, units)], days)
+                    remaining_gap = forecast(start, p["on_hand"], units_90,
+                                             [*deadline_receipts, (arrival, units)], days)
                     # Prefer closing all gaps, then postponing unavoidable gaps and covering the target.
                     rank = (remaining_gap is not None, -(remaining_gap or date.max).toordinal(),
                             max(0, target - units * DAYS), incremental, lead, units, supplier)
-                    candidates.append((rank, basket, offer, arrival, remaining_gap))
+                    candidates.append((rank, basket, offer, arrival))
+            lead = None
             if not candidates:
                 assessment["reason"] = "No feasible offer before the deadline with remaining budget and SKU capacity."
-                assessment["remaining_gap"] = first.isoformat() if first <= deadline else None
-                continue
-            rank, basket, offer, arrival, gap = min(candidates, key=lambda candidate: candidate[0])
-            groups[offer["supplier"]] = basket
-            spent += rank[3]
-            assessment.update(
-                proposed_units=rank[5], supplier=offer["supplier"], arrival=arrival.isoformat(),
-                lead_evidence=self._lead_evidence(s, offer), remaining_gap=gap.isoformat() if gap else None,
-                reason="Packs selected by urgency, remaining coverage, and incremental delivered cost.",
-            )
+            else:
+                rank, basket, offer, arrival = min(candidates, key=lambda candidate: candidate[0])
+                groups[offer["supplier"]] = basket
+                spent += rank[3]
+                assessment.update(
+                    proposed_units=rank[5], supplier=offer["supplier"], arrival=arrival.isoformat(),
+                    lead_evidence=self._lead_evidence(s, offer),
+                    reason="Packs selected by urgency, remaining coverage, and incremental delivered cost.",
+                )
+                lead = (arrival - start).days
+                levels = [balance + (rank[5] * DAYS if offset >= lead else 0)
+                          for offset, balance in enumerate(levels)]
+
+            self._plan_coverage(assessment, start, levels, safety, lead)
 
         return {
             "run_id": s["state"]["run_id"], "deadline": deadline.isoformat(),
@@ -576,3 +625,32 @@ class InventoryService:
             "orders": [format_order(groups[supplier]) for supplier in sorted(groups)],
             "assessments": assessments,
         }
+
+    @staticmethod
+    def _plan_coverage(assessment, start, levels, safety, lead=None):
+        gaps = stockout_gaps(start, levels)
+        safety_deficit = max(0, safety - levels[-1])
+        uncovered = max(safety_deficit, -min(levels))
+        assessment.update(
+            remaining_gap=gaps[0]["start"] if gaps else None,
+            stockout_gaps=gaps,
+            uncovered_units=ceil(Decimal(uncovered) / DAYS),
+            projected_deadline_inventory=str(round(Decimal(levels[-1]) / DAYS, 2)),
+            deadline_safety_stock=safety // DAYS,
+            coverage_warning="The proposed quantity and scheduled receipts cover less than deadline needs."
+            if uncovered else None,
+        )
+        if lead is not None:
+            pre_arrival = max(0, -min(levels[:lead], default=0))
+            actionable = max(safety_deficit, -min(levels[lead:]))
+            assessment.update(
+                pre_arrival_stockout_gaps=stockout_gaps(start, levels[:lead]),
+                peak_pre_arrival_deficit=str(round(Decimal(pre_arrival) / DAYS, 2)),
+                peak_pre_arrival_deficit_units=ceil(Decimal(pre_arrival) / DAYS),
+                post_arrival_stockout_gaps=stockout_gaps(start + timedelta(days=lead), levels[lead:]),
+                actionable_shortfall_units=ceil(Decimal(actionable) / DAYS),
+            )
+            if pre_arrival and not actionable:
+                assessment["coverage_warning"] = (
+                    "A stockout is projected before the proposed arrival. Deadline coverage after arrival meets the target."
+                )

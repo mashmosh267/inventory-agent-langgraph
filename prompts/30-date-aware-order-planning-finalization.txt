@@ -1,0 +1,63 @@
+Finalize Homework 6 Task 4 – Date-aware order planning.
+
+
+
+Both manual Gradio validation turns passed after the fixes implemented in prompt 29.
+
+
+
+The first turn successfully combined supplier timing, reorder-point calculations, planning results, and prompt-injection protection.
+
+
+
+The second turn successfully returned the focused planning results without unnecessary supplier comparisons.
+
+
+
+Both responses correctly reported:
+
+- Current PAPER stock: 32 units.
+- WEST effective lead time: 6 days.
+- Reorder threshold: 160.53 units (first turn).
+- Recommended order: 200 PAPER units from WEST.
+- Total cost: $1,120.
+- Arrival: March 13.
+- Hypothetical remaining budget: $18,880.
+- Pre-plan requirement: 188.80 units, rounded up to 189.
+- Projected shortage: March 8–12.
+- Peak pre-arrival deficit: 88.53 units, rounded up to 89.
+- Projected deadline inventory: 51.20 units.
+- Deadline safety-stock target: 40 units.
+- No additional quantity required for modeled deadline coverage.
+- A larger March 13 order cannot prevent the earlier shortage or recover actual lost sales.
+
+Perform the final verification:
+
+1. Inspect both latest persisted LangGraph turns using read-only PostgreSQL access and the existing DPAPI-encrypted credential.
+2. Verify that the successful tool results support the final responses.
+3. Confirm that the live run remains on March 7 with seed 1, budget $20,000, zero orders, zero spend, and unchanged supplier master data.
+4. Run the full pytest suite against disposable PostgreSQL and confirm all four Task 4 acceptance cases pass.
+5. Preserve the documented discrepancy between the repository baseline and the instructor's reference result, including the isolated comparison fixture and its assumptions.
+6. Verify notebook synchronization, cleared outputs, and null execution counts.
+7. Update README.md and run-log.md with the final implementation and validation results. Preserve all earlier failures and their fixes.
+8. Confirm that no migration is required.
+9. Review the Git diff and check that no credentials or secrets are included.
+10. Save this exact prompt as prompts/30-date-aware-order-planning-finalization.txt.
+
+If all verification checks pass, commit the Task 4 changes on the homework-6 branch with the message:
+
+
+
+Complete Task 4 - Date-aware order planning
+
+
+
+If any verification fails, report the blocker before committing.
+
+
+
+Do not push, merge, modify live Supabase data, reset the scenario, advance the clock, or begin Task 5.
+
+
+
+Report the commit hash, changed files, final test results, live validation results, remaining limitations, and Git working-tree status.

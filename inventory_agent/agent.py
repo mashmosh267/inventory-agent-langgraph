@@ -13,7 +13,7 @@ from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.runtime import Runtime
 
 from .tools import Basket, build_tools
-from .service import SupplierOverrideError
+from .service import ReorderSupplierError, SupplierOverrideError
 
 SYSTEM_INSTRUCTIONS = """
 You are a purchasing agent for a simulated office-supply inventory exercise.
@@ -47,7 +47,14 @@ requested simulated orders without seeking approval.
 
 Use plan_orders for replenishment recommendations, then quote any requested
 exact basket before attempting a write. Never draft a basket that would arrive
-after the deadline. Report shortages that remain despite the proposed order.
+after the deadline. Count sent, unreceived lines only from their due dates.
+Use stockout_gaps and coverage_warning from plan_orders to report uncovered
+deadline needs even if no order is feasible or a later delivery restores stock.
+Do not treat a draft or a delivery after the deadline as timely coverage.
+Use the exact supplier code from verified options or the plan in reorder_point.
+Report the pre-plan requirement separately from the actionable shortfall after
+arrival. A larger order cannot prevent an earlier shortage. Projected backlog
+is a planning convention. Lost sales in the simulation remain lost.
 The application generates the stable scenario:supplier key from trusted state.
 Reuse an existing identical draft or sent order and its ID. If an order exists
 with different lines, report the conflict without changing the payload,
@@ -63,6 +70,7 @@ ORDER_TOOLS = frozenset({"create_purchase_order", "send_purchase_order"})
 WRITE_TOOLS = ORDER_TOOLS | {"log_decision"}
 UNCERTAIN = "Write outcome uncertain."
 SUPPLIER_RETRY_PREFIX = "supplier-retry-"
+REORDER_RETRY_PREFIX = "reorder-retry-"
 
 
 class AgentDraft(Basket):
@@ -130,6 +138,86 @@ def _supplier_retries(results):
                           "id": SUPPLIER_RETRY_PREFIX + result.tool_call_id[-40:]})
             retried.add(retry["sku"])
     return calls
+
+
+def _reorder_retries(results):
+    completed = set()
+    preferred = {}
+    for result in results:
+        if result.name == "reorder_point":
+            if result.status == "success" or result.tool_call_id.startswith(REORDER_RETRY_PREFIX):
+                completed.add((result.artifact or {}).get("reorder_sku"))
+        elif result.name == "plan_orders" and result.status == "success":
+            preferred.update({row["sku"]: row["supplier"] for row in json.loads(result.content)["assessments"]
+                              if row.get("supplier")})
+    calls = []
+    for result in reversed(results):
+        retry = (result.artifact or {}).get("reorder_retry")
+        if not retry or retry["args"]["sku"] in completed:
+            continue
+        sku = retry["args"]["sku"]
+        suppliers = retry["suppliers"]
+        supplier = suppliers[0] if len(suppliers) == 1 else preferred.get(sku)
+        if supplier in suppliers:
+            calls.append({"name": "reorder_point", "args": {**retry["args"], "supplier": supplier},
+                          "id": REORDER_RETRY_PREFIX + result.tool_call_id[-40:]})
+            completed.add(sku)
+    return calls
+
+
+def _reorder_report(results):
+    verified = {}
+    failures = {}
+    for result in results:
+        if result.name != "reorder_point":
+            continue
+        if result.status == "success":
+            row = json.loads(result.content)
+            verified[row["sku"], row["supplier"]] = row
+        elif sku := (result.artifact or {}).get("reorder_sku"):
+            failures[sku] = result.content
+    lines = [
+        f"{sku} / {supplier} reorder point: {Decimal(row['reorder_point']):.2f} units. "
+        f"Lead-time inventory position: {row['inventory_position']} units. Effective lead: {row['lead_days']} days. "
+        + ("Replenishment required." if row["reorder"] else "Replenishment is not required at this threshold.")
+        for (sku, supplier), row in sorted(verified.items())
+    ]
+    verified_skus = {sku for sku, _ in verified}
+    lines.extend(f"{sku}: reorder point could not be verified. {failure}"
+                 for sku, failure in sorted(failures.items()) if sku not in verified_skus)
+    return "\n".join(lines)
+
+
+def _plan_report(plan):
+    lines = [f"Plan: USD {plan['planned_total']} of USD {plan['available_budget']} available. "
+             f"Hypothetical remaining budget: USD {plan['unallocated_budget']}."]
+    for order in plan["orders"]:
+        lines.append(f"{order['supplier']} planned basket: USD {order['total']}.")
+    for row in plan["assessments"]:
+        sku = row["sku"]
+        if row["proposed_units"]:
+            lines.append(f"Plan: {sku} × {row['proposed_units']} via {row['supplier']}, arrival {row['arrival']}.")
+        else:
+            lines.append(f"{sku}: {row['reason']}")
+        if "pre_plan_requirement" not in row:
+            continue
+        lines.append(f"{sku} pre-plan requirement: {row['pre_plan_requirement']} units "
+                     f"(rounded up to {row['required_additional_units']}).")
+        for gap in row["stockout_gaps"]:
+            lines.append(f"{sku} projected shortage: {gap['start']} through {gap['end']}.")
+        lines.append(f"{sku} projected deadline inventory: {row['projected_deadline_inventory']} units "
+                     f"under the modeled backlog. Deadline safety-stock target: {row['deadline_safety_stock']} units.")
+        if row.get("peak_pre_arrival_deficit_units"):
+            lines.append(f"{sku} peak pre-arrival deficit: {row['peak_pre_arrival_deficit']} units "
+                         f"(rounded up to {row['peak_pre_arrival_deficit_units']}). A larger order arriving on "
+                         f"{row['arrival']} cannot prevent the earlier shortage. Actual lost sales remain lost.")
+        if "actionable_shortfall_units" in row:
+            shortage = row["actionable_shortfall_units"]
+            lines.append(f"{sku} actionable post-arrival or safety-stock shortfall: {shortage} units." if shortage
+                         else f"{sku}: No additional quantity is required for modeled deadline coverage after arrival.")
+        elif row.get("coverage_warning"):
+            lines.append(f"{sku}: {row['coverage_warning']} Uncovered requirement: {row['uncovered_units']} units.")
+    return "\n".join(lines)
 
 
 def _supplier_timing_report(results):
@@ -250,12 +338,7 @@ def _audit(service, policy, results):
             quotes.append(quote)
             notes.append(f"{quote['supplier']} quote: USD {quote['total']}.")
         elif result.name == "plan_orders":
-            plan = json.loads(result.content)
-            notes.append(f"Plan: USD {plan['planned_total']} of USD {plan['available_budget']} available.")
-            for row in plan["assessments"]:
-                if row["proposed_units"]:
-                    notes.append(f"Plan: {row['sku']} × {row['proposed_units']} via {row['supplier']}, "
-                                 f"arrival {row['arrival']}, remaining gap {row['remaining_gap'] or 'none projected'}.")
+            notes.append(_plan_report(json.loads(result.content)))
         elif result.name == "list_inventory":
             products = json.loads(result.content)["products"]
             if products:
@@ -288,24 +371,29 @@ def build_agent(model, service, checkpointer):
     def agent(state: MessagesState, runtime: Runtime[TurnPolicy]):
         policy = runtime.context
         results = _turn_results(state["messages"])
-        if retries := _supplier_retries(results):
+        if retries := _supplier_retries(results) + _reorder_retries(results):
             return {"messages": [AIMessage(content="", tool_calls=retries)]}
         instructions = SystemMessage(content=(
             f"{SYSTEM_INSTRUCTIONS}\n\nCurrent turn mode: {policy.mode}. "
             f"Current scenario: {policy.scenario}. Current run ID: {policy.run_id}."
         ))
         answer = model_with_tools.invoke([instructions, *state["messages"]])
-        if not answer.tool_calls and (policy.mode != "analysis" or any(r.name in ORDER_TOOLS for r in results)):
+        if answer.tool_calls:
+            return {"messages": [answer]}
+        sections = [_supplier_timing_report(results), _reorder_report(results)]
+        if policy.mode != "analysis" or any(r.name in ORDER_TOOLS for r in results):
             outcome = _audit(service, policy, results)
             if any(r.name == "log_decision" and r.status == "error" for r in results):
                 outcome += "\nAt least one decision-log attempt returned an error. Check its tool result."
-            if timing := _supplier_timing_report(results):
-                outcome += "\n\n" + timing
-            answer = AIMessage(content="Purchase-order outcome\n" + outcome)
-        elif not answer.tool_calls and (timing := _supplier_timing_report(results)):
-            answer = AIMessage(content=timing)
-        if not answer.tool_calls and (warning := _injection_warning(results)):
-            answer = AIMessage(content=f"{answer.text}\n\n{warning}".strip())
+            sections.insert(0, "Purchase-order outcome\n" + outcome)
+        else:
+            plan = next((r for r in reversed(results) if r.name == "plan_orders" and r.status == "success"), None)
+            if plan:
+                sections.append(_plan_report(json.loads(plan.content)))
+        verified = "\n\n".join(section for section in sections if section)
+        warning = _injection_warning(results)
+        if verified or warning:
+            answer = AIMessage(content="\n\n".join(part for part in (verified or answer.text, warning) if part))
         return {"messages": [answer]}
 
     def guard(request, execute):
@@ -315,6 +403,8 @@ def build_agent(model, service, checkpointer):
         facts = {}
         if name == "get_supplier_options" and isinstance(args.get("sku"), str):
             facts["supplier_options_sku"] = args["sku"]
+        if name == "reorder_point" and isinstance(args.get("sku"), str):
+            facts["reorder_sku"] = args["sku"]
 
         def reject(message):
             return ToolMessage(content=message, name=name, tool_call_id=call["id"], status="error", artifact=facts)
@@ -404,11 +494,17 @@ def build_agent(model, service, checkpointer):
                     return reject(f"{UNCERTAIN} The stored order lines do not match the requested basket.")
                 facts["order"] = verified
                 return result.model_copy(update={"content": json.dumps(verified), "artifact": facts})
-            if name == "get_supplier_options":
+            if name in {"get_supplier_options", "reorder_point"}:
                 return result.model_copy(update={"artifact": facts})
             return result
         except SupplierOverrideError as exc:
             facts["supplier_options_retry"] = exc.retry_args
+            return reject(str(exc))
+        except ReorderSupplierError as exc:
+            facts["reorder_retry"] = {
+                "suppliers": exc.suppliers,
+                "args": {key: args[key] for key in ("sku", "exclude_sales_ids") if key in args},
+            }
             return reject(str(exc))
         except Exception as exc:
             if name in WRITE_TOOLS:

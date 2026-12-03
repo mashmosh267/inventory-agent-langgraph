@@ -1,0 +1,79 @@
+Implement Homework 6, Task 4 – Orders count from the day they arrive.
+
+
+
+Continue on the homework-6 branch from the completed Task 3 commit 62e1c7a6a8d6975bb844e038967f8c56fd9c3630.
+
+
+
+Goal:\
+Update reorder_point and plan_orders so that outstanding sent orders contribute to available inventory only from their scheduled arrival dates. Late deliveries must not conceal earlier stockouts or insufficient deadline coverage.
+
+
+
+Before implementation:
+
+- Inspect the existing deterministic calculations, fixtures, purchasing rules, and regression tests.
+- Reuse the date-aware logic in project_stockout where appropriate.
+- Record the current no-outstanding-order disruption baseline before changing the implementation.
+
+Implement:
+
+1. Date-aware reorder point calculations that detect shortages before outstanding orders arrive.
+2. Date-aware deadline coverage in plan_orders.
+3. Exclude deliveries arriving after the planning deadline from deadline coverage.
+4. Explicitly report unavoidable stockout gaps, even when later deliveries provide enough total units.
+5. Preserve receipt-before-sales ordering on each simulated date.
+6. Prevent double-counting received orders and counting draft orders as confirmed inbound stock.
+7. Preserve budget enforcement, purchasing constraints, supplier delay overrides, prompt-injection protections, and previous functionality.
+8. Keep all calculations deterministic and update tool descriptions and agent guidance where necessary.
+
+Required acceptance tests from the assignment:
+
+
+
+A. PAPER with 80 units on hand and a sent order of 200 units arriving March 12. The projected stockout is March 5. With a three-day lead time, reorder_point must report that PAPER is below its reorder point.
+
+
+
+B. PAPER with 160 units on hand, a sent order of 200 units arriving March 12, and only $300 of remaining budget. plan_orders must warn that the proposed quantity covers less than the deadline needs.
+
+
+
+C. Repeat the previous test with the outstanding order arriving after March 15. The warning must still appear.
+
+
+
+D. With no outstanding orders, preserve the original disruption planning result.
+
+
+
+The instructor's reference result is 520 PAPER units from WEST for $2,937. Our existing implementation and seed fixtures may differ from the instructor's reference, including pack sizes, ordering fees, and planning strategy.
+
+
+
+Investigate and report any discrepancy explicitly. Preserve the existing baseline and test the instructor's reference using appropriate isolated fixtures where feasible. Do not hardcode the expected result, silently change production fixtures, or weaken purchasing constraints to force a match. If exact assignment compliance requires a broader fixture or planning change, explain it before making that change.
+
+
+
+Add regression tests for multiple arrival dates, arrivals on the deadline, already received orders, draft orders, and unavoidable gaps.
+
+
+
+Run the full python -m pytest -q suite against disposable PostgreSQL. Regenerate the self-contained Colab notebook and verify synchronization, cleared outputs, and null execution counts.
+
+
+
+Update README.md and run-log.md with the implementation, assumptions, baseline comparison, test results, and any limitations.
+
+
+
+Save this exact prompt as prompts/27-date-aware-order-planning.txt.
+
+
+
+Do not modify live Supabase data, deploy migrations, commit, push, merge, or begin Task 5.
+
+
+
+Report the implementation, changed files, acceptance results, baseline discrepancies, whether a new migration is needed, and the remaining live validation steps.

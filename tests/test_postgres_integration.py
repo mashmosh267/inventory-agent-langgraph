@@ -95,6 +95,30 @@ class PostgresTests(unittest.TestCase):
             conn.execute(verification.read_text(encoding="utf-8"))
             self.assertEqual(conn.execute("select count(*) from inventory.purchase_orders").fetchone()[0], 0)
 
+    def test_disruption_planning_baseline_and_confirmed_receipt_scope(self):
+        with connect() as conn:
+            run = conn.execute("select inventory.reset_demo('disruption')").fetchone()[0]
+            client = SimpleNamespace(rpc=lambda name, params: SimpleNamespace(
+                execute=lambda: SimpleNamespace(data=conn.execute("select public.inventory_snapshot()").fetchone()[0])))
+            service = InventoryService(client)
+            plan = service.plan_orders()
+            self.assertEqual((plan["orders"][0]["supplier"], plan["orders"][0]["lines"][0]["units"],
+                              plan["planned_total"]), ("WEST", 200, "1120.00"))
+            self.assertEqual(plan["assessments"][0]["stockout_gaps"], [])
+
+            conn.execute("set local role service_role")
+            draft(conn, run, "north-draft", "NORTH", ("PAPER", 200))
+            west = draft(conn, run, "west", "WEST", ("PAPER", 100))
+            self.assertEqual(service.plan_orders()["assessments"][0]["receipts_by_deadline"], 0)
+            conn.execute("select public.inventory_send_order(%s,%s)", (run, west["id"]))
+            self.assertEqual(service.plan_orders()["assessments"][0]["receipts_by_deadline"], 100)
+            self.assertEqual(service.reorder_point("PAPER", "WEST")["inventory_position"], 260)
+            conn.execute("reset role")
+            conn.execute("select inventory.advance_clock(%s,3)", (run,))
+            self.assertEqual(service.plan_orders()["assessments"][0]["receipts_by_deadline"], 0)
+            self.assertEqual(service.reorder_point("PAPER", "WEST")["inventory_position"], 198)
+            conn.rollback()
+
     def test_rpc_idempotency_receipts_and_rollback(self):
         with connect() as conn:
             run = conn.execute("select inventory.reset_demo('disruption')").fetchone()[0]

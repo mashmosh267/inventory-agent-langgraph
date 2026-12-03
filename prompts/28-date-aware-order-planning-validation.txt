@@ -1,0 +1,60 @@
+Perform final live validation of Homework 6 Task 4 – Date-aware order planning.
+
+
+
+The regenerated Colab notebook was tested against the existing March 7 disruption run with seed 1.
+
+
+
+Two analysis turns were performed.
+
+
+
+First turn:\
+The agent returned the deterministic supplier timing comparison but omitted the requested reorder point and planning results. Investigate whether the Task 3 deterministic response renderer suppressed other successful tool results.
+
+
+
+Second turn:\
+The user explicitly requested plan_orders with {"WEST": 6}.
+
+
+
+The agent reported:
+
+- Supplier: WEST.
+- Quantity: 200 PAPER units.
+- Total cost: $1,120.
+- Arrival: March 13.
+- Projected stockout: March 8.
+- Stockout range: March 8–12.
+- Uncovered units: 89.
+- Additional units required: 189.
+- Hypothetical remaining budget: $18,880.
+
+The agent also claimed that ordering more units would address insufficient deadline coverage. Verify whether this incorrectly conflates unavoidable pre-arrival lost demand with a shortage that can be resolved by increasing the order quantity.
+
+
+
+Using the existing DPAPI-encrypted credential and read-only PostgreSQL access:
+
+1. Inspect both persisted LangGraph turns and their actual tool calls and results.
+2. Verify whether reorder_point and plan_orders executed successfully.
+3. Verify the supplier lead-time override and all reported numerical values.
+4. Explain precisely what the 89 and 189 values represent and whether both are supported by the deterministic results.
+5. Distinguish unavoidable pre-arrival shortages from post-arrival coverage requirements and safety stock.
+6. Determine whether the Task 3 response renderer suppressed Task 4 results.
+7. Confirm that the live budget remains $20,000, no orders were created, and supplier master data is unchanged.
+8. Revalidate all four assignment acceptance cases using disposable fixtures, including the late outstanding orders and $300 budget cases.
+9. Preserve and document the discrepancy between the repository baseline and the instructor's reference result.
+10. Document both live responses, any failures, and the recommended minimal fixes in run-log.md.
+
+Save this exact prompt as prompts/28-date-aware-order-planning-validation.txt.
+
+
+
+Do not modify application code or live database data yet. Do not reset the scenario, advance the clock, commit, push, merge, or begin Task 5.
+
+
+
+Report each check as PASS or FAIL with supporting evidence.

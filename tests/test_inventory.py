@@ -159,6 +159,74 @@ class InventoryTests(unittest.TestCase):
         self.s["scheduled_receipts"][0]["due_on"] = "2026-03-04"
         self.assertEqual(self.service.predict_stockout("PAPER")["stockout_date"], "2026-03-03")
 
+    def test_reorder_point_excludes_late_receipt_and_detects_earlier_gap(self):
+        self.s["products"][0].update(on_hand=80, on_order=200, committed_units=200)
+        self.s["scheduled_receipts"] = [dict(sku="PAPER", due_on="2026-03-12", units=200)]
+        point = self.service.reorder_point("PAPER", "WEST")
+        self.assertEqual(point["projected_stockout_date"], "2026-03-05")
+        self.assertEqual((point["inventory_position"], Decimal(point["reorder_point"])), (80, 100))
+        self.assertEqual((point["receipts_by_arrival"], point["receipts_after_arrival"]), (0, 200))
+        self.assertTrue(point["reorder"])
+
+        self.s["products"][0]["on_hand"] = 20
+        self.s["scheduled_receipts"] = [
+            dict(sku="PAPER", due_on="2026-03-03", units=40),
+            dict(sku="PAPER", due_on="2026-03-04", units=160),
+        ]
+        point = self.service.reorder_point("PAPER", "WEST")
+        self.assertEqual(point["inventory_position"], 220)
+        self.assertEqual(point["projected_stockout_date"], "2026-03-02")
+        self.assertTrue(point["stockout_before_supplier_arrival"])
+        self.assertTrue(point["reorder"])
+
+    def test_budget_warning_with_receipts_before_on_and_after_deadline(self):
+        self.s["products"] = [self.s["products"][0]]
+        self.s["products"][0].update(on_order=200, committed_units=200)
+        self.s["offers"][0]["effective_lead_days"] = 21
+        self.s["reserved_and_spent"] = 19700
+        for due, counted, uncovered, gap_end in (
+            ("2026-03-12", 200, 60, "2026-03-11"),
+            ("2026-03-15", 200, 120, "2026-03-14"),
+            ("2026-03-16", 0, 180, "2026-03-15"),
+        ):
+            with self.subTest(due=due):
+                self.s["scheduled_receipts"] = [dict(sku="PAPER", due_on=due, units=200)]
+                plan = self.service.plan_orders()
+                row = plan["assessments"][0]
+                self.assertEqual((plan["available_budget"], plan["orders"]), ("300.00", []))
+                self.assertEqual(row["proposed_units"], 0)
+                self.assertEqual((row["receipts_by_deadline"], row["receipts_after_deadline"]), (counted, 200-counted))
+                self.assertEqual(row["uncovered_units"], uncovered)
+                self.assertEqual(row["stockout_gaps"], [{"start": "2026-03-09", "end": gap_end}])
+                self.assertIn("cover less than deadline needs", row["coverage_warning"])
+
+    def test_multiple_receipts_preserve_distinct_unavoidable_gaps(self):
+        self.s["products"] = [self.s["products"][0]]
+        self.s["products"][0].update(on_hand=20, on_order=300, committed_units=300)
+        self.s["scheduled_receipts"] = [
+            dict(sku="PAPER", due_on=due, units=units)
+            for due, units in (("2026-03-03", 40), ("2026-03-05", 20), ("2026-03-07", 240))
+        ]
+        self.s["reserved_and_spent"] = 20000
+        row = self.service.plan_orders()["assessments"][0]
+        self.assertEqual(row["receipts_by_deadline"], 300)
+        self.assertEqual(row["stockout_gaps"], [
+            {"start": "2026-03-02", "end": "2026-03-02"},
+            {"start": "2026-03-04", "end": "2026-03-06"},
+        ])
+        self.assertEqual(row["uncovered_units"], 40)
+
+    def test_instructor_reference_with_isolated_demand_and_fee(self):
+        self.s["products"] = [self.s["products"][0]]
+        self.s["offers"][0]["effective_lead_days"] = 21
+        self.assertEqual(self.service.order_total_cost("WEST", [dict(sku="PAPER", units=520)])["total"], "2912.00")
+        self.s["sales_history"][0]["units"] = 3600
+        self.s["products"][0]["safety_stock"] = 80
+        self.s["suppliers"][1]["order_fee"] = 25
+        plan = self.service.plan_orders()
+        self.assertEqual((plan["orders"][0]["supplier"], plan["orders"][0]["lines"][0]["units"],
+                          plan["planned_total"]), ("WEST", 520, "2937.00"))
+
     def test_switch_supplier_when_evidenced_delay_and_report_gap(self):
         self.s["products"] = [self.s["products"][0]]
         preferred = self.service.plan_orders()["orders"][0]["supplier"]
