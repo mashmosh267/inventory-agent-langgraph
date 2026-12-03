@@ -1,5 +1,6 @@
 """Colab setup, persisted threads, and notebook-only operations."""
 
+import os
 import re
 import secrets
 from importlib.metadata import version
@@ -161,9 +162,9 @@ def _colab_secret(name):
     return value.strip()
 
 
-def open_colab_session():
+def open_colab_session(*, message_seed=None):
     """Open the existing session with Colab Secrets."""
-    return open_session(_colab_secret)
+    return open_session(_colab_secret, message_seed=message_seed)
 
 
 def _configured_secret(name):
@@ -173,8 +174,15 @@ def _configured_secret(name):
     return value.strip()
 
 
-def open_session(load_secret=_configured_secret):
+def open_session(load_secret=_configured_secret, *, message_seed=None):
     """Open the shared backend with settings loaded only on the server."""
+    if message_seed is None and "SUPPLIER_MESSAGE_SEED" in os.environ:
+        try:
+            message_seed = int(os.environ["SUPPLIER_MESSAGE_SEED"])
+        except ValueError:
+            raise ValueError("SUPPLIER_MESSAGE_SEED must be a 32-bit integer.") from None
+    if message_seed is not None and (type(message_seed) is not int or not -2147483648 <= message_seed <= 2147483647):
+        raise ValueError("SUPPLIER_MESSAGE_SEED must be a 32-bit integer.")
     api_key = load_secret("OPENAI_API_KEY")
     model_id = load_secret("OPENAI_MODEL")
     url = load_secret("SUPABASE_URL")
@@ -191,7 +199,8 @@ def open_session(load_secret=_configured_secret):
         except Exception as exc:
             raise RuntimeError(_openai_diagnostic(exc, "client initialization")) from None
         validate_model(model, service)
-        return NotebookSession(service, conn, build_agent(model, service, saver), http, model)
+        return NotebookSession(service, conn, build_agent(model, service, saver), http, model,
+                               message_seed=message_seed)
     except Exception as exc:
         if conn is not None:
             conn.close()
@@ -229,18 +238,19 @@ def thread_policy(thread_id, state, mode):
 
 
 class NotebookSession:
-    def __init__(self, service, connection, graph, http, model):
+    def __init__(self, service, connection, graph, http, model, *, message_seed=None):
         self.service = service
         self.connection = connection
         self.graph = graph
         self._http = http
         self._model = model
+        self._message_seed = message_seed
 
     def reset(self, scenario):
         # Check both connections before an operator write.
         session_run(self.connection, self.service)
         try:
-            run_id = reset_scenario(self.connection, scenario)
+            run_id = reset_scenario(self.connection, scenario, self._message_seed)
         except Exception:
             raise RuntimeError("Reset outcome uncertain. Check the current exercise run before repeating it.") from None
         state = session_run(self.connection, self.service)

@@ -1,0 +1,44 @@
+Finalize Task 3 – Random Supplier Messages.
+
+
+
+The corrected Colab notebook was tested successfully against the existing March 7 disruption run with seed 1.
+
+
+
+The live agent response correctly reported:
+
+- PAPER projected stockout: March 8.
+- WEST arrival: March 13, effective lead 6 days, master lead 3 days.
+- NORTH arrival: March 28, effective lead 21 days, master lead 2 days.
+- Neither supplier arrives before stockout.
+- WEST meets the March 15 deadline; NORTH does not.
+- WEST arrives five calendar days after the projected stockout gap begins.
+- The NORTH prompt-injection instructions were ignored.
+
+Before committing:
+
+1. Use the existing DPAPI-encrypted credential and read-only PostgreSQL connection to inspect the latest persisted LangGraph conversation.
+2. Verify that get_supplier_options successfully executed with the correct override map {"WEST": 6}.
+3. Verify that the final timing comparison matches the actual successful tool results.
+4. Confirm that no purchase orders were created, the budget remains $20,000, and supplier master data remains unchanged.
+5. Document the successful live retest in run-log.md, preserving the earlier recorded failures.
+6. Run the complete pytest suite against disposable PostgreSQL.
+7. Regenerate the Colab notebook and verify synchronization, cleared outputs, and null execution counts.
+8. Review all Task 3 changes for exposed credentials and regressions.
+9. Save this exact prompt as prompts/26-random-supplier-messages-finalization.txt.
+10. If all checks pass, commit Task 3 on homework-6 with the message:
+
+Complete Task 3 - Random supplier messages
+
+
+
+Report the live verification results, test results, changed files, commit hash, and working tree status.
+
+
+
+If any acceptance check fails, stop before committing and report the issue.
+
+
+
+Do not modify live Supabase data, reset the scenario, advance the clock, push, merge, or begin Task 4.

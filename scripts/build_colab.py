@@ -84,7 +84,8 @@ Install packages, run the application cells, then open the session. If this runt
         cell("scenarios", source("scenarios"), inline=True),
         cell("gradio-app", source("gradio_ui").split("\n\ndef main():", 1)[0], inline=True),
         cell("open-label", "## Open the Supabase and OpenAI session", markdown=True),
-        cell("open-session", """session = open_colab_session()
+        cell("open-session", """SUPPLIER_MESSAGE_SEED = 0  # 32-bit integer, applied on the next scenario reset
+session = open_colab_session(message_seed=SUPPLIER_MESSAGE_SEED)
 print("Checkpoint migration and model tool calling verified.")"""),
         cell("gradio-label", """## Launch the Gradio interface
 

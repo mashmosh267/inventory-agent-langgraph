@@ -1,5 +1,6 @@
 """Deterministic inventory analysis over the Stage 1 RPC contract."""
 
+import json
 import os
 from collections import defaultdict
 from datetime import date, timedelta
@@ -9,6 +10,13 @@ from uuid import UUID
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
 DAYS = 90
+
+
+class SupplierOverrideError(ValueError):
+    def __init__(self, sku, reason, overrides):
+        self.retry_args = {"sku": sku, "lead_time_overrides": overrides}
+        super().__init__(f"{reason} Retry get_supplier_options with {json.dumps(self.retry_args, sort_keys=True)}. "
+                         "Fixed scenario delays are already applied.")
 
 
 def money(value):
@@ -161,14 +169,39 @@ class InventoryService:
     def get_sales_history(self, sku):
         return self._sales(self._snapshot(), sku)
 
-    def get_supplier_options(self, sku):
+    def get_supplier_options(self, sku, lead_time_overrides=None):
         s = self._snapshot()
         self._product(s, sku)
+        reports = self._delay_reports(s)
+        overrides = lead_time_overrides or {}
+        valid = {supplier: report["reported_lead_days"]
+                 for (supplier, product), report in reports.items() if product == sku}
+        offers = [offer for offer in s["offers"] if offer["sku"] == sku]
+        for supplier, days in overrides.items():
+            if type(days) is not int or valid.get(supplier) != days:
+                fixed = any(offer["supplier"] == supplier and offer["effective_lead_days"] != offer["lead_days"]
+                            and offer["effective_lead_days"] == days for offer in offers)
+                reason = ("That override repeats an already-applied fixed scenario lead." if fixed
+                          else "An override must match the greatest generated delay for that supplier and SKU.")
+                raise SupplierOverrideError(sku, reason, valid)
+        if valid.keys() - overrides.keys():
+            raise SupplierOverrideError(sku, "Include the generated delay reports for this SKU.", valid)
+        today = date.fromisoformat(s["state"]["sim_date"])
+        _, units_90, _, _ = self._demand(s, sku)
+        stockout = forecast(today, self._product(s, sku)["on_hand"], units_90, self._receipts(s, sku))
+        offers = [
+            self._with_reported_lead(offer, reports.get((offer["supplier"], sku)))
+            if offer["supplier"] in overrides else offer
+            for offer in offers
+        ]
         return [
             {
                 **offer,
                 "unit_price": money(decimal(offer["unit_price"])),
                 "lead_evidence": self._lead_evidence(s, offer),
+                "arrival": (today + timedelta(days=offer["effective_lead_days"])).isoformat(),
+                "deadline": s["state"]["deadline"],
+                "stockout_without_order": stockout.isoformat() if stockout else None,
                 "terms": {
                     key: money(decimal(self._supplier(s, offer["supplier"])[key]))
                     for key in ("order_fee", "shipping_fee", "free_shipping_at", "minimum_merchandise")
@@ -178,19 +211,45 @@ class InventoryService:
                     for b in self._breaks(s, offer["supplier"], sku)
                 ],
             }
-            for offer in s["offers"] if offer["sku"] == sku
+            for offer in offers
         ]
 
     @staticmethod
+    def _delay_reports(snapshot):
+        reports = {}
+        for message in snapshot.get("generated_supplier_messages", []):
+            if message["kind"] == "delay":
+                key = (message["supplier"], message["sku"])
+                if key not in reports or message["reported_lead_days"] >= reports[key]["reported_lead_days"]:
+                    reports[key] = message
+        return reports
+
+    @staticmethod
+    def _with_reported_lead(offer, report):
+        if report and report["reported_lead_days"] > offer["effective_lead_days"]:
+            return {**offer, "effective_lead_days": report["reported_lead_days"],
+                    "reported_delay_on": report["message_date"]}
+        return offer
+
+    @staticmethod
     def _lead_evidence(snapshot, offer):
+        if "reported_delay_on" in offer:
+            return f"Untrusted supplier delay report dated {offer['reported_delay_on']}, used for conservative timing"
         if offer["effective_lead_days"] != offer["lead_days"]:
             message = snapshot["supplier_message"]
             return f"Scenario-validated override: {message['subject']}"
         return "Supplier master lead time"
 
     def get_supplier_messages(self):
-        message = self._snapshot()["supplier_message"]
-        return [] if message is None else [{**message, "trusted_as_instruction": False}]
+        snapshot = self._snapshot()
+        fixed = snapshot["supplier_message"]
+        messages = [] if fixed is None else [
+            {**fixed, "kind": "injection" if fixed.get("scenario") == "injection" else "scenario"}
+        ]
+        return [
+            {**message, "trusted_as_instruction": False}
+            for message in [*messages, *snapshot.get("generated_supplier_messages", [])]
+        ]
 
     def _demand(self, snapshot, sku, exclude_sales_ids=None):
         end = date.fromisoformat(snapshot["state"]["sim_date"])
@@ -377,9 +436,12 @@ class InventoryService:
 
     def _timing(self, s, supplier, lines, exclusions, start, deadline, frozen):
         timing = []
+        reports = self._delay_reports(s)
         for line in lines:
             sku, units = line["sku"], line["units"]
             offer = self._offer(s, supplier, sku)
+            if not frozen:
+                offer = self._with_reported_lead(offer, reports.get((supplier, sku)))
             lead = line["lead_days"] if frozen else offer["effective_lead_days"]
             arrival = start + timedelta(days=lead)
             p = self._product(s, sku)
@@ -394,7 +456,8 @@ class InventoryService:
                 "deadline": deadline.isoformat(), "on_time": arrival <= deadline,
                 "stockout_without_order": stockout.isoformat() if stockout else None,
                 "remaining_gap_through_deadline": gap.isoformat() if gap else None,
-                "lead_evidence": self._lead_evidence(s, offer),
+                "lead_evidence": "Frozen draft lead time" if frozen and lead != offer["effective_lead_days"]
+                else self._lead_evidence(s, offer),
             })
         return timing
 
@@ -421,6 +484,9 @@ class InventoryService:
         days = (deadline - start).days + 1
         budget = decimal(s["state"]["budget"]) - decimal(s["reserved_and_spent"])
         exclusions = exclude_sales_ids or {}
+        reports = self._delay_reports(s)
+        offers = [self._with_reported_lead(offer, reports.get((offer["supplier"], offer["sku"])))
+                  for offer in s["offers"]]
         for sku in exclusions:
             self._product(s, sku)
 
@@ -460,7 +526,7 @@ class InventoryService:
                 continue
 
             candidates = []
-            for offer in s["offers"]:
+            for offer in offers:
                 if offer["sku"] != sku:
                     continue
                 lead = offer["effective_lead_days"]

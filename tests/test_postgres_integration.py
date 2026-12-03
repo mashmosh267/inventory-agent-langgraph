@@ -296,3 +296,78 @@ class PostgresTests(unittest.TestCase):
             with connect() as cleanup:
                 cleanup.execute("select inventory.reset_demo('disruption')")
 
+    def test_seeded_messages_are_repeatable_scoped_and_leave_catalog_intact(self):
+        with connect() as conn:
+            def advance(seed, steps):
+                run = conn.execute("select inventory.reset_demo('disruption',%s)", (seed,)).fetchone()[0]
+                self.assertEqual(conn.execute("select count(*) from inventory.generated_supplier_messages").fetchone()[0], 0)
+                for days in steps:
+                    conn.execute("select inventory.advance_clock(%s,%s)", (run, days))
+                rows = conn.execute("""
+                    select message_date,supplier,sku,kind,reported_lead_days,subject,body
+                    from inventory.generated_supplier_messages where run_id=%s order by message_date
+                """, (run,)).fetchall()
+                self.assertEqual(conn.execute("select count(*) from inventory.generated_supplier_messages").fetchone()[0],
+                                 len(rows))
+                self.assertEqual(conn.execute("""
+                    select count(*) from inventory.generated_supplier_messages m
+                    join inventory.suppliers s using (supplier)
+                    join inventory.supplier_products o using (supplier,sku)
+                    where m.message_date >= '2026-03-01' and m.message_date < '2026-03-07'
+                """).fetchone()[0], len(rows))
+                self.assertEqual(len({row[0] for row in rows}), len(rows))
+                return run, rows
+
+            catalog = conn.execute("select * from inventory.supplier_products order by supplier,sku").fetchall()
+            fixed = conn.execute("select * from inventory.supplier_messages order by scenario").fetchall()
+            first, batch = advance(1, (6,))
+            second, daily = advance(1, (1,) * 6)
+            self.assertNotEqual(first, second)
+            self.assertEqual(batch, daily)
+            self.assertEqual([row[:5] for row in daily], [
+                (date(2026, 3, 5), "WEST", "PAPER", "delay", 6),
+                (date(2026, 3, 6), "NORTH", "PAPER", "injection", None),
+            ])
+            run, different = advance(0, (6,))
+            self.assertNotEqual(batch, different)
+            self.assertEqual({row[3] for row in batch + different}, {"delay", "injection", "price", "confirmation"})
+
+            run, _ = advance(1, (6,))
+            conn.execute("set local role service_role")
+            snapshot = conn.execute("select public.inventory_snapshot()").fetchone()[0]
+            self.assertNotIn("supplier_message_seed", snapshot["state"])
+            self.assertEqual([m["kind"] for m in snapshot["generated_supplier_messages"]], ["delay", "injection"])
+            self.assertEqual(snapshot["supplier_message"]["scenario"], "disruption")
+            self.assertEqual(conn.execute("""
+                select has_table_privilege('service_role','inventory.generated_supplier_messages','insert'),
+                       has_function_privilege('service_role','inventory.reset_demo(text,integer)','execute')
+            """).fetchone(), (False, False))
+            order = draft(conn, run, "west", "WEST", ("PAPER", 100))
+            sent = conn.execute("select public.inventory_send_order(%s,%s)", (run, order["id"])).fetchone()[0]
+            self.assertEqual((order["total"], sent["lines"][0]["lead_days"], sent["lines"][0]["due_on"]),
+                             (560, 6, "2026-03-13"))
+            conn.execute("reset role")
+            self.assertEqual(conn.execute("select * from inventory.supplier_products order by supplier,sku").fetchall(),
+                             catalog)
+            self.assertEqual(conn.execute("select * from inventory.supplier_messages order by scenario").fetchall(),
+                             fixed)
+            conn.rollback()
+
+    def test_message_collision_rolls_back_clock_and_sales(self):
+        with connect() as conn:
+            run = conn.execute("select inventory.reset_demo('disruption',1)").fetchone()[0]
+            conn.execute("select inventory.advance_clock(%s,4)", (run,))
+            conn.execute("""
+                insert into inventory.generated_supplier_messages (run_id,message_date,supplier,sku,kind,subject,body)
+                values (%s,'2026-03-05','WEST','PAPER','confirmation','Existing','Existing')
+            """, (run,))
+            prior_sales = paper_sales(conn)
+            prior_stock = conn.execute("select * from inventory.stock order by sku").fetchall()
+            with self.assertRaises(psycopg.errors.UniqueViolation), conn.transaction():
+                conn.execute("select inventory.advance_clock(%s,1)", (run,))
+            self.assertEqual(conn.execute("select sim_date from inventory.demo_state").fetchone()[0], date(2026, 3, 5))
+            self.assertEqual(paper_sales(conn), prior_sales)
+            self.assertEqual(conn.execute("select * from inventory.stock order by sku").fetchall(), prior_stock)
+            self.assertEqual(conn.execute("select count(*) from inventory.generated_supplier_messages").fetchone()[0], 1)
+            conn.rollback()
+

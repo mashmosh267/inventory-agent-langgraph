@@ -1,0 +1,41 @@
+Deploy the Task 3 random supplier messages migration to my existing live Supabase project.
+
+
+
+Use the same direct PostgreSQL SSL session-pooler connection and existing DPAPI-encrypted credential that were successfully used for Task 2. Decrypt credentials only in memory and never print or log them.
+
+
+
+Before deployment:
+
+1. Verify the target project identity and migration history.
+2. Confirm that all eight prerequisite migrations, including Task 2, are already applied.
+3. Review 20261203000000_inventory_random_supplier_messages.sql for security, transactional behavior, reset isolation, and compatibility with existing application code.
+4. Verify that the migration does not modify supplier master data, historical sales, existing purchase orders, or purchasing limits.
+5. Capture a read-only baseline of the current simulation state.
+
+If all preflight checks pass, apply only the new Task 3 migration and record its migration history atomically.
+
+
+
+After deployment:
+
+- Verify the migration history and newly introduced database objects.
+- Verify RLS, function permissions, and restricted access.
+- Confirm that existing historical sales, supplier master data, stock, orders, budget, and simulation date remain unchanged.
+- Confirm compatibility with the regenerated Colab notebook.
+- Provide exact instructions for configuring SUPPLIER_MESSAGE_SEED = 1 and manually validating the generated delay and injection messages through Gradio.
+
+Do not reset the live simulation, advance its clock, generate test orders, or run destructive integration tests against live Supabase.
+
+
+
+Save this exact prompt as prompts/23-random-supplier-messages-deployment.txt and document the deployment results in run-log.md.
+
+
+
+Do not commit, push, merge, or begin Task 4.
+
+
+
+If any preflight check fails, stop before applying the migration and report the blocker.

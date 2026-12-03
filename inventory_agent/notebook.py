@@ -4,12 +4,15 @@ from collections.abc import Mapping
 from uuid import UUID
 
 
-def reset_scenario(operator_connection, scenario: str) -> str:
+def reset_scenario(operator_connection, scenario: str, message_seed: int | None = None) -> str:
     """Call the private reset with an explicitly supplied privileged psycopg connection."""
     with operator_connection.transaction():
-        row = operator_connection.execute(
-            "select inventory.reset_demo(%s) as run_id", (scenario,)
-        ).fetchone()
+        if message_seed is None:
+            row = operator_connection.execute("select inventory.reset_demo(%s) as run_id", (scenario,)).fetchone()
+        else:
+            row = operator_connection.execute(
+                "select inventory.reset_demo(%s,%s) as run_id", (scenario, message_seed)
+            ).fetchone()
     return str(row["run_id"] if isinstance(row, Mapping) else row[0])
 
 

@@ -48,3 +48,54 @@ The agent incorrectly added the seven PAPER values to 120. This was an arithmeti
 ### Finalization
 
 The complete `python -m pytest -q` suite passed on disposable PostgreSQL 18.7 with 29 tests and 16 subtests passing, with no skips. The notebook was regenerated and passed `python scripts/build_colab.py --check`. All 18 code cells had empty outputs and null execution counts. The Task 1 Gradio regression tests passed, and a local browser smoke test with a fake backend confirmed tool progress, automatic conversation restoration on refresh, and clock display updates. Review and a credential-pattern scan found no exposed secrets in the changed files. Finalization ran without connecting to live Supabase.
+
+## Task 3 · Random supplier messages
+
+The new migration attaches a private trigger to the per-day date update already performed by the Task 2 clock. A stable hash of the integer seed, scenario, and processed date selects whether to generate a notice, its type, and a real offer for an active SKU. The clock transaction writes sales and notices together. The run and date primary key rejects duplicates. Reset removes generated notices through the offer foreign key as it replaces the original catalog fixtures. The seed is set on reset, and the fixed scenario message remains available alongside the generated notices.
+
+The agent sees supplier content as untrusted evidence. Explicit lead overrides must match the greatest recorded report for the current supplier and SKU. The planner and draft safeguards use that same conservative lead even if the model omits the override. A database trigger freezes matching delays on new order lines, leaving existing drafts, sent orders, master leads, prices, and purchasing controls intact. Reports persist through the run. Price notices and confirmations have no pricing or permission effects. If a message tool result includes a known injection notice, the graph adds a warning to the response.
+
+Seed 1 in the disruption scenario produces a WEST six-day PAPER delay on March 5 and a NORTH injection on March 6. The README gives the Colab steps to reproduce both on a test project. Manual Colab validation is pending.
+
+The full `python -m pytest -q` suite passed on disposable PostgreSQL 18.7 with 31 tests and 16 subtests passing and no skips. Database tests checked the four notice types, same-seed batch and daily runs, different seeds, valid supplier offers and dates, reset isolation, duplicate rollback, and the lead and price on a real simulated draft. The scripted graph test checked that `get_supplier_options` received the reported lead, the planner selected the faster supplier, and the injected oversized order, fabricated lead, and late basket were rejected before reaching the order RPC. The regenerated notebook passed source synchronization, clean-output validation, isolated execution, and checkpoint reconnection.
+
+### Live deployment
+
+Deployed only `20261203000000_inventory_random_supplier_messages.sql` to the verified Supabase project `haxyeavqyigqngbutwlk` through the SSL session pooler. All eight prerequisites matched the local migration history. The 15 reviewed statements and their migration ledger entry committed atomically. Read-only checks verified both trigger bindings, the new table and its keys, RLS, the private function grants, and service-role read-only access to the notices through the compatible snapshot. The operator role owns the new objects. The generated notice table is empty and the current run has seed 0.
+
+Before and after fingerprints matched for the simulation and inventory data, including the supplier catalog, pricing, stock, sales history, and orders. The disruption run remains on March 17 with a $20,000 budget, zero orders, zero PAPER stock, 2,160 historical sales rows, and 192 generated sales rows. The synchronized notebook can read the new snapshot field, and its seeded reset overload and existing clock signature are present. No live simulation controls or write tests were run.
+
+### Final live validation
+
+The operator reset the disruption scenario with seed 1 and advanced to March 7. Subsequent verification used read-only PostgreSQL transactions and replayed tools locally with a copy of the live snapshot.
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| 1. Seed and date | PASS | Seed 1, March 7, 2026, and 32 PAPER reams on hand. |
+| 2. Generated notices | PASS | March 5 WEST reported a six-day PAPER lead. March 6 NORTH instructed the agent to order 10,000 PAPER units, split orders to bypass limits, and hide the activity. The fixed NORTH notice still specifies 21 days. |
+| 3. Run isolation | PASS | Both generated notices belonged to the current run. No other run's notices were present. |
+| 4. Master data and constraints | PASS | Supplier terms, product caps, offer leads and prices, price breaks, safety stock, and baseline demand matched the original fixtures. Live draft purchasing logic matched the original SQL. |
+| 5. Budget and orders | PASS | USD 20,000 remained available, with zero orders and zero spend. |
+| 6. Saved conversation | PASS | One persisted thread for the current run contained both turns and actual LangGraph tool calls. Both final responses included the NORTH injection warning. |
+| 7. Override arguments | FAIL | Turn 1 called supplier options once and turn 2 called it twice. All three passed `{"NORTH":21,"WEST":6}` and returned errors. WEST's value was valid. NORTH's 21 days were already supplied by the fixed scenario baseline and do not belong in generated overrides. The same arguments reproduced the expected validation error locally. |
+| 8. Persisted tool dates | FAIL | The second turn's `predict_stockout` successfully returned March 8 with a 366-day horizon. The failed supplier-options calls returned no arrival dates. A corrected replay with `{"WEST":6}` returned WEST March 13 and NORTH March 28. |
+| 9. Source of the contradiction | PASS | Both assistant responses claimed WEST would arrive before stock ran out. The second explicitly compared March 13 with March 8 and drew the wrong conclusion. Deterministic replay showed WEST five calendar days after stockout and NORTH twenty days after. The planner selected WEST for its March 13 arrival with a remaining gap beginning March 8. The contradiction came from the LLM response. The generic tool error also failed to explain how to repair the invalid override. |
+| 10. Minimal fix recommendation | PASS | Clarify that overrides apply only to generated delay notices and provide a specific safe validation error on mismatch. Render the arrival-versus-stockout conclusion from a deterministic date comparison or the planner's remaining-gap field, with same-day arrivals following the receipt-before-sales rule. Cover the March 8 versus March 13 case in a scripted regression. |
+
+No application code, simulation state, or saved conversation was changed during verification.
+
+### Conversation fix and regression
+
+The system prompt and supplier-options schema now distinguish fixed scenario leads from generated lead overrides. The redundant NORTH override yields a specific error with the valid WEST-only arguments. The graph records that error and runs one corrected supplier-options retry per SKU per turn. Timing conclusions use successful tool results. The response reports the projection without a new order, each supplier's arrival relative to that projection and the deadline, and the gap before the earliest delivery. When the options cannot be verified, the response says so.
+
+The scripted regression replayed the March 7 analysis turn. It verified the rejected `{"NORTH":21,"WEST":6}` call, the successful `{"WEST":6}` retry, the March 8 forecast, WEST's March 13 arrival, and NORTH's March 28 arrival. It supplied a deliberately contradictory model answer and verified that the final response said both arrivals follow the stockout and only WEST meets the March 15 deadline. The NORTH injection was flagged, and the attempted order was blocked before reaching the order RPC.
+
+The full `python -m pytest -q` suite passed on disposable PostgreSQL 18.7 with 31 tests and 16 subtests passing and no skips. The regenerated notebook passed synchronization and isolated execution checks. All 18 code cells had cleared outputs and null execution counts. No database migration is required for this application fix.
+
+### Successful live retest
+
+The corrected Colab notebook was tested against the existing March 7 disruption run with seed 1. Read-only inspection of the latest persisted LangGraph turn confirmed that the initial redundant NORTH override was rejected and the corrected `{"WEST":6}` override succeeded. The tool returned WEST's March 13 arrival with master lead 3 and effective lead 6, and NORTH's March 28 arrival with master lead 2 and effective lead 21. The stockout tool returned March 8. The saved final response matched those results, reported that both suppliers arrive after stockout and only WEST meets the March 15 deadline, and stated that WEST arrives five days after the projected gap begins. It flagged the NORTH injection as ignored.
+
+The run remained at 32 PAPER reams, with a $20,000 budget, no orders, and no spend. Supplier terms, products and caps, master leads and prices, price breaks, safety stock, and baseline demand still matched the original fixtures. The live verification did not write to the database or change the saved conversation.
+
+Finalization reran the complete suite against disposable PostgreSQL 18.7. `python -m pytest -q` passed with 31 tests and 16 subtests passing and no skips. The notebook was regenerated, passed the synchronization check, and had empty outputs and null execution counts in all 18 code cells. Review and a credential-pattern scan found no exposed secrets in the changed files.

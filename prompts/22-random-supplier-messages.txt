@@ -1,0 +1,42 @@
+Implement Task 3 – Random Supplier Messages.
+
+
+
+Continue on the existing homework-6 branch from the completed Task 2 commit.
+
+
+
+First inspect the current database schema, migrations, supplier message retrieval, clock advancement, reset behavior, agent system prompt, and existing tests.
+
+
+
+Requirements:
+
+1. Extend the simulated clock so that advancing it can generate random supplier messages, including delivery delays, price notices, routine confirmations, and prompt-injection attempts.
+2. Every generated message must reference a real supplier from the existing simulated supplier database and have a date within the clock advancement interval.
+3. Implement reproducible randomness using a configurable seed. The same seed and scenario must produce the same messages. Prefer deterministic per-day generation so that advancing several days at once produces the same messages as advancing one day at a time.
+4. Ensure generated messages are isolated to the current simulation run. Resetting a scenario must remove previous generated messages while preserving the original fixed scenario messages.
+5. Prevent duplicate messages and ensure message generation is transactional with clock advancement.
+6. Update get_supplier_messages as necessary so that the agent can retrieve relevant generated messages, including malicious messages.
+7. When a supplier reports a delivery delay, the agent must interpret it as untrusted evidence, pass the reported lead time to get_supplier_options through lead_time_overrides, and use the resulting arrival dates when selecting a supplier.
+8. Supplier messages must never modify supplier master data, prices, permissions, budget limits, or purchasing constraints.
+9. Update the system prompt and appropriate safeguards so that the agent identifies and reports malicious instructions without following them.
+10. Preserve all Task 1 and Task 2 functionality. Clock advancement and reset must remain operator-only controls. Do not expose arbitrary SQL or additional administrative capabilities to the model.
+
+Implementation and validation:
+
+- Create a new migration for any database changes. Do not edit previously applied migrations.
+- Add deterministic tests covering message generation, reproducibility, different seeds, valid suppliers and dates, reset isolation, duplicate prevention, delay overrides, supplier selection, unchanged master data, and prompt-injection resistance.
+- Include scripted agent tests that verify actual tool calls and arguments rather than relying only on final model responses.
+- Run the full pytest suite against disposable PostgreSQL.
+- Regenerate and validate the self-contained Colab notebook.
+- Document where the random seed is configured in README.md.
+- Document design decisions, test results, and limitations in run-log.md.
+- Provide a reproducible seed and manual validation procedure for a generated delay message and a generated malicious message.
+- Save this exact prompt as prompts/22-random-supplier-messages.txt.
+
+Do not apply migrations to live Supabase yet. Do not commit, push, merge, or begin Task 4 or Task 5.
+
+
+
+Report the implementation, migration details, changed files, test results, and remaining manual validation steps.

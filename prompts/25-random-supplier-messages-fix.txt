@@ -1,0 +1,42 @@
+Fix the two failed Task 3 live conversation acceptance checks before finalizing the task.
+
+
+
+The database, generated messages, and deterministic planning calculations are correct. Do not redesign the simulation.
+
+
+
+Implement the following targeted fixes:
+
+1. Update the system prompt and get_supplier_options tool description to clearly explain the distinction between fixed scenario delays, which are already applied, and generated delay reports, which require lead_time_overrides.
+2. Return a specific, actionable validation error when an override is redundant or unsupported. Guide the agent toward a valid retry rather than returning a generic error.
+3. Ensure the agent retries failed supplier-options calls with corrected arguments and does not present unverified arrival dates as successful tool results.
+4. Use deterministic tool results to communicate supplier arrival dates, whether each supplier arrives before stockout, whether it meets the deadline, and any unavoidable stockout gap. Prevent contradictory final conclusions.
+5. Preserve prompt-injection safeguards, analysis-only restrictions, purchasing constraints, and all previous functionality.
+
+Add regression tests for:
+
+- The invalid override map {"NORTH": 21, "WEST": 6}.
+- Recovery using the valid override map {"WEST": 6}.
+- Projected stockout on March 8, WEST arrival on March 13, and NORTH arrival on March 28.
+- Correct reporting that neither supplier arrives before stockout, while WEST meets the March 15 deadline.
+- No purchase orders created in analysis mode.
+- Continued rejection of the malicious supplier instructions.
+
+Run the full pytest suite against disposable PostgreSQL and regenerate the self-contained Colab notebook. Verify synchronization and cleared notebook outputs.
+
+
+
+Document the fixes and test results in run-log.md.
+
+
+
+Save this exact prompt as prompts/25-random-supplier-messages-fix.txt.
+
+
+
+Do not modify live Supabase data, reset the current run, advance the clock, commit, push, merge, or begin Task 4.
+
+
+
+Report the changed files, test results, whether another database migration is required, and the remaining live validation steps.
