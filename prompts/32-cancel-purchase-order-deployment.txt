@@ -1,0 +1,73 @@
+Deploy the Homework 6 Task 5 cancellation migration to the existing live Supabase project.
+
+
+
+Use the previously verified direct PostgreSQL connection through psycopg and the existing DPAPI-encrypted credential.
+
+
+
+Migration:\
+supabase/migrations/20261203010000_inventory_cancel_purchase_orders.sql
+
+
+
+Before deployment:
+
+1. Verify the target project identity and SSL connection.
+2. Confirm all prerequisite migrations are applied.
+3. Confirm that the Task 5 migration has not already been applied.
+4. Review the migration for transactional safety, compatibility, security, and unintended destructive changes.
+5. Capture a read-only snapshot of the current live run, including:
+   - Simulated date: March 7.
+   - Scenario: disruption.
+   - Supplier message seed: 1.
+   - PAPER stock: 32 units.
+   - Remaining budget: $20,000.
+   - Zero orders and zero spend.
+   - Supplier master data.
+   - Historical and generated sales.
+   - Existing supplier messages.
+
+If all preflight checks pass, apply only the Task 5 migration and record it in the Supabase migration history atomically.
+
+
+
+After deployment, verify:
+
+1. The Cancelled status is supported.
+2. Cancellation date and reason fields exist.
+3. The cancellation RPC exists with the expected signature.
+4. The backend service_role has the required execution permission.
+5. PUBLIC, anon, and authenticated cannot execute the cancellation RPC.
+6. Direct unauthorized updates to cancellation fields are prevented.
+7. Cancellation, sending, receiving, and clock advancement use the appropriate shared run-lock mechanism.
+8. RLS and existing security restrictions remain intact.
+9. The updated supplier message generator supports reproducible order-specific delay reports.
+10. All existing live run data remains unchanged.
+11. The migration history contains the new migration exactly once.
+
+Use read-only post-deployment verification. Do not create, send, receive, or cancel live orders during deployment verification.
+
+
+
+Never print, expose, or save the decrypted connection string or credentials.
+
+
+
+If a preflight check fails, stop and report the blocker. If deployment fails, roll back the transaction and report the error.
+
+
+
+Save this exact prompt as prompts/32-cancel-purchase-order-deployment.txt.
+
+
+
+Update run-log.md with the deployment results and supporting evidence.
+
+
+
+Do not reset the scenario, change the seed, advance the clock, commit, push, or merge.
+
+
+
+Report the deployment status, migration version, permission checks, data preservation checks, and remaining manual Colab validation steps.

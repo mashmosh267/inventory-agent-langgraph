@@ -69,7 +69,7 @@ tools = {tool.name: tool for tool in build_tools(service)}
 paper = tools["predict_stockout"].invoke({"sku": "PAPER"})
 ```
 
-The 13 typed tools provide analysis, order drafts, simulated sending, and decision logging. Draft, send, and log take the current run ID. Draft retries reuse the same key and payload. A plan is a quote against a snapshot. The database revalidates prices, budget, and capacity when a draft is created.
+The 14 typed tools provide analysis, order drafts, simulated sending, cancellation, and decision logging. Writes use the current run ID. Draft retries reuse the same key and payload. A plan is a quote against a snapshot. The database revalidates prices, budget, and capacity when a draft is created.
 
 In a trusted notebook, `inventory_agent.notebook.reset_scenario(operator_connection, scenario)` calls the private reset through an explicitly supplied privileged psycopg connection to the same project. `inventory_agent.notebook.receive_due(service, run_id)` calls the standalone receipt RPC for the current date. Clock advancement already receives due deliveries. These operator controls sit outside the tool registry.
 
@@ -177,3 +177,13 @@ Gradio combines verified supplier timing, reorder point, and plan results when t
 With the repository's original disruption seed and no outstanding orders, the plan still recommends 200 PAPER reams from WEST for $1,120, arriving March 4. The instructor's 520-unit, $2,937 result is reproduced in a separate fixture with 40 units of daily demand, 80 safety stock, and a $25 order fee. The repository's baseline uses 1,807 sales over 90 days, 40 safety stock, and zero WEST order fee. Quoting 520 units at the repository's terms costs $2,912. See [the Task 4 run log](run-log.md) for the comparison.
 
 Both manual Gradio retests passed on the March 7 disruption run with seed 1. With 32 PAPER in stock, WEST's reported six-day lead gives a reorder threshold of 160.53 and a proposed arrival on March 13. The verified plan recommends 200 units for $1,120 and reports a March 8–12 shortage before arrival. Its modeled deadline inventory is 51.20 against a target of 40, so no additional units are required for modeled coverage. No Task 4 migration is required.
+
+## Homework 6 · Cancel purchase orders
+
+Apply `20261203010000_inventory_cancel_purchase_orders.sql` after Task 3 in a test project. The restricted `inventory_cancel_order` RPC cancels current-run drafts and wholly unreceived sent orders. Cancellation preserves the order, its lines, and their scheduled dates for the run's audit. The first cancellation records the simulated date and reason and writes one decision log. Subsequent calls return the original cancellation. A reset clears the demo transactions as before.
+
+Cancellation is fully refunded in this simulation. Cancelled orders count neither toward reserved budget nor toward the SKU cap or confirmed inbound stock. Received quantities continue consuming the cap, and partially received orders are ineligible for cancellation. This keeps the sum of actual receipts and outstanding commitments within the existing limits. The old draft key stays reserved for audit. A separate replenishment turn can create a replacement under a key derived from the cancelled order ID, with the same budget, MOQ, pack, timing, and capacity checks.
+
+In Gradio **replenish** mode, enter `Cancel purchase order <UUID>` or `Cancel purchase order <UUID> if a supplier delay report names this order.` Use the order ID from the current run. The first form authorizes cancellation directly. The conditional form also requires a current-turn notice explicitly naming the order. Analysis mode can inspect orders and notices. Order-specific delay reports never reschedule an order automatically.
+
+See [the combined scenario](scenarios.md) for the seed, exact prompts, and recorded hosted Colab run. The migration is deployed. The live seed-5 run verified daily sales, an order-specific delay report, an authorized cancellation, the $560 budget release, and no receipt on the original due date. Enter a cancellation command as a standalone message. The longer conditional request in the live run was rejected, and the direct command succeeded after a fresh inventory read.

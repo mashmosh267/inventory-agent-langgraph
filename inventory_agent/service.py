@@ -276,7 +276,8 @@ class InventoryService:
         ]
         return [
             {**message, "trusted_as_instruction": False}
-            for message in [*messages, *snapshot.get("generated_supplier_messages", [])]
+            for message in [*messages, *snapshot.get("generated_supplier_messages", []),
+                            *snapshot.get("sent_order_delay_messages", [])]
         ]
 
     def _demand(self, snapshot, sku, exclude_sales_ids=None):
@@ -458,7 +459,7 @@ class InventoryService:
             for candidate in s["suppliers"]:
                 alternative = candidate["supplier"]
                 if alternative == supplier or any(
-                    order["supplier"] == alternative for order in s["orders"]
+                    order["supplier"] == alternative and not order.get("cancelled_on") for order in s["orders"]
                 ):
                     continue
                 try:
@@ -513,6 +514,10 @@ class InventoryService:
     def send_purchase_order(self, run_id, order_id):
         return format_order(self._rpc("inventory_send_order", p_run_id=str(UUID(str(run_id))),
                                       p_order_id=str(UUID(str(order_id)))))
+
+    def cancel_purchase_order(self, run_id, order_id, reason):
+        return format_order(self._rpc("inventory_cancel_order", p_run_id=str(UUID(str(run_id))),
+                                      p_order_id=str(UUID(str(order_id))), p_reason=reason))
 
     def log_decision(self, run_id, decision):
         return self._rpc("inventory_record_decision", p_run_id=str(UUID(str(run_id))), p_decision=decision)

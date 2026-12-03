@@ -254,7 +254,7 @@ class InventoryTests(unittest.TestCase):
 
     def test_typed_tool_boundary_and_rpc_arguments(self):
         tools = {tool.name: tool for tool in build_tools(self.service)}
-        self.assertEqual(len(tools), 13)
+        self.assertEqual(len(tools), 14)
         self.assertTrue({"reset_scenario", "receive_due"}.isdisjoint(tools))
         args = dict(run_id=RUN, idempotency_key="retry", supplier="WEST",
                     lines=[dict(sku="PAPER", units=100)])

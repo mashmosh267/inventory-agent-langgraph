@@ -57,7 +57,7 @@ class ModelPreflightTests(unittest.TestCase):
         })
         self.assertEqual(probe["tools"][0]["function"]["parameters"]["type"], "object")
         self.assertEqual(len(probe["tools"]), 1)
-        self.assertEqual(len(normal["tools"]), 13)
+        self.assertEqual(len(normal["tools"]), 14)
         self.assertNotIn("tool_choice", normal)
         for body in requests:
             self.assertTrue({"temperature", "reasoning_effort", "response_format"}.isdisjoint(body))

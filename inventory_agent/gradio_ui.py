@@ -6,7 +6,8 @@ from .scenarios import SCENARIOS
 from .session import new_thread_id, open_session, thread_policy
 
 
-ORDER_COLUMNS = ["Order", "Supplier", "Status", "SKU", "Units", "Due", "Received", "Order total (USD)"]
+ORDER_COLUMNS = ["Order", "Supplier", "Status", "SKU", "Units", "Due", "Received", "Order total (USD)",
+                 "Cancelled", "Cancellation reason"]
 
 
 def _current_thread(thread_id, state):
@@ -32,9 +33,11 @@ def _chat_history(messages):
 def _order_rows(inventory):
     return [
         [str(order["id"]), order["supplier"],
+         "Cancelled" if order.get("cancelled_on") else
          "Received" if order["received_on"] else "Sent" if order["sent_on"] else "Draft",
          line["sku"], line["units"],
-         line.get("due_on") or "", line.get("received_on") or "", order["total"]]
+         line.get("due_on") or "", line.get("received_on") or "", order["total"],
+         order.get("cancelled_on") or "", order.get("cancellation_reason") or ""]
         for order in inventory["orders"]
         if order["run_id"] == inventory["state"]["run_id"]
         for line in order["lines"]

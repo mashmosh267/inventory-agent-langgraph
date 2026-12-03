@@ -1,0 +1,108 @@
+Perform the final live validation and documentation for Homework 6 Task 5.
+
+
+
+The Task 5 migration was successfully deployed, and the combined manual Gradio scenario has now been completed.
+
+
+
+Inspect the persisted LangGraph conversations and current Supabase state using read-only PostgreSQL access through the existing DPAPI-encrypted credential.
+
+
+
+The observed manual run was as follows:
+
+1. Initial setup mistake:
+
+- The first order was accidentally created in the previous March 7 run.
+- Order ID: 91aa6422-eb87-4cd8-867a-525c74b481a3.
+- WEST, 100 PAPER, $560, due March 13.
+- The operator subsequently reset the disruption scenario to March 1 with the intended seed 5.
+- Record this setup mistake honestly.
+
+2. Correct combined run:
+
+- Scenario: disruption.
+- Intended seed: 5.
+- Initial date: March 1, 2026.
+- Initial PAPER stock: 160.
+- Initial budget: $20,000.
+- Created and sent exactly 100 PAPER from WEST.
+- Order ID: 3cd8cd0e-59e1-4f6a-a377-298b0e1c239d.
+- Order total: $560.
+- Original arrival date: March 4.
+- Remaining budget: $19,440.
+
+3. Clock advancement and supplier message:
+
+- Advanced two days to March 3.
+- PAPER stock decreased to 118.
+- A supplier delay report explicitly identified the sent order and reported March 10 instead of March 4.
+- The analysis response correctly identified the order and delay.
+- However, it described 118 on hand plus 100 on order as 218 total available and described the reported arrival as revised.
+- Document the distinction between physical stock, inventory position, reported delay, and the unchanged scheduled database arrival.
+
+4. Cancellation:
+
+- The first conditional cancellation request was rejected with:\
+  "Only an explicit user request can authorize cancellation. Use 'Cancel purchase order \<ID>'."
+- The order remained Sent.
+- The direct command "Cancel purchase order 3cd8cd0e-59e1-4f6a-a377-298b0e1c239d" succeeded.
+- The final response confirmed cancellation on March 3 and release of $560.
+- The response also included an earlier tool error:\
+  "Call list_inventory first and inspect the existing orders."
+- Inspect the actual tool sequence and explain the failure and recovery.
+- Verify the stored cancellation reason refers to the supplier delay from March 4 to March 10.
+
+5. Repeated cancellation:
+
+- The same direct cancellation command was submitted again.
+- The agent reported that no purchase-order tool was called.
+- The budget remained $20,000.
+- Do not describe this as a live repeated RPC execution. Distinguish it from the automated RPC idempotency tests.
+
+6. Final clock advancement:
+
+- An initial analysis response still reported March 3 and stock 118, while prematurely claiming that the March 4 shipment had not arrived.
+- Record this premature conclusion.
+- The operator verified clock advancement to March 4.
+- Gradio displayed: "Clock advanced and daily sales recorded. Received 0 order lines."
+- A fresh list_inventory request correctly reported March 4, PAPER stock 98, zero incoming units, Cancelled status, and $20,000 remaining budget.
+
+Perform the following verification:
+
+- Confirm the actual current run ID, scenario, seed, and simulated date.
+- Verify the three daily PAPER sales quantities: 20, 22, and 20, totaling 62.
+- Verify the generated daily sales records for all products.
+- Verify the order-specific supplier notice, its date, supplier, order ID, original arrival, and reported delayed arrival.
+- Verify the cancelled order and its preserved lines, original cost, cancellation date, reason, and receipt fields.
+- Confirm the budget was restored exactly once, with zero outstanding incoming units and no replacement orders.
+- Confirm the cancellation decision and supporting evidence are recorded.
+- Inspect the persisted tool calls and results for the relevant conversation turns.
+- Verify supplier master data, historical sales, and purchasing constraints remain unchanged.
+- Run the full pytest suite against disposable PostgreSQL.
+- Verify all earlier assignment acceptance cases and Task 5 tests.
+- Verify the regenerated notebook is synchronized, cleared, and contains no credentials.
+- Review the Git diff for security and unintended changes.
+
+Complete scenarios.md with the actual recorded combined run covering Tasks 2, 3, and 5, including all observed failures, recoveries, successful results, and limitations.
+
+
+
+Update README.md and run-log.md accordingly.
+
+
+
+Save this exact prompt as prompts/33-cancel-purchase-order-final-validation.txt.
+
+
+
+Do not modify live Supabase data, reset the scenario, advance the clock, deploy another migration, commit, push, or merge.
+
+
+
+Do not silently fix or omit observed failures. If any remaining issue affects an assignment requirement, report it and recommend the smallest necessary fix.
+
+
+
+Report the final acceptance checklist, test counts, database verification results, documentation changes, remaining limitations, and whether Task 5 is ready for its final commit.

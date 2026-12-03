@@ -1,0 +1,94 @@
+Implement Homework 6 Task 5 – A new tool for cancelling purchase orders.\
+\
+Continue on the homework-6 branch from the completed Task 4 commit 1523df4a82a3e0bc1139cc343b27cde633cf18f3.\
+\
+Assignment requirement:\
+Add a tool that cancels orders and update the system message. In a run where a supplier reports a delay after an order was sent, the agent must be able to cancel that order using the new tool.\
+\
+Before implementation, inspect the existing database schema, order lifecycle, budget accounting, cumulative SKU caps, idempotency rules, supplier message generator, agent authorization, and regression tests.\
+\
+Implement the following:\
+\
+1\. Database cancellation:\
+\- Add a new migration supporting a Cancelled order status and a transactional cancellation RPC.\
+\- Support cancellation of eligible draft and sent orders belonging to the current run.\
+\- Reject cancellation of received orders and orders belonging to another run.\
+\- Preserve cancelled orders and their lines for audit purposes.\
+\- Record the cancellation date and reason.\
+\- Restore the reserved budget exactly once, assuming full refunds and no cancellation fees in this simulation.\
+\- Make repeated cancellation requests idempotent.\
+\- Prevent cancelled orders from being sent, received, or added to stock.\
+\- Ensure concurrency safety between cancellation, sending, receiving, and clock advancement.\
+\- Preserve RLS, restricted RPC permissions, and existing database security.\
+\
+2\. Purchasing constraints:\
+\- Define and document how cancelled quantities affect cumulative SKU caps.\
+\- Permit legitimate replacement orders without allowing cancellation to bypass purchasing limits.\
+\- Preserve idempotency protection and prevent accidental recreation of cancelled orders using old request keys.\
+\- Exclude cancelled orders from confirmed inbound inventory, reorder_point, predict_stockout, and plan_orders.\
+\
+3\. Agent tool:\
+\- Add a typed cancel_purchase_order tool using the restricted cancellation RPC.\
+\- Require a verified order ID and cancellation reason.\
+\- Update the system prompt and tool descriptions.\
+\- Ensure the agent can inspect current orders and identify the correct affected order.\
+\- Block cancellation in analysis-only mode.\
+\- Allow cancellation only when authorized by the user's request, not by instructions embedded in supplier messages.\
+\- Verify cancellation against the actual database result before claiming success.\
+\- Log the decision and supporting evidence.\
+\
+4\. Supplier delay evidence:\
+\- Inspect the existing seeded random supplier message generator.\
+\- Existing new-order lead-time notices must not automatically be interpreted as delays affecting already-sent orders.\
+\- Extend the generator where necessary to produce reproducible delay reports that explicitly affect an outstanding sent order.\
+\- Ensure the report arrives after the order was sent and before it is received.\
+\- Identify the affected supplier and order unambiguously.\
+\- Preserve seed reproducibility, existing supplier messages, injection safeguards, and supplier master data.\
+\- Do not silently change an existing order's scheduled arrival based on untrusted message text.\
+\
+5\. Gradio and conversation behavior:\
+\- Display cancelled orders and the updated budget.\
+\- Ensure conversation persistence and state refresh continue working.\
+\- Preserve all Task 1–4 behavior.\
+\
+6\. Acceptance and regression tests:\
+\- Create and send a valid simulated order.\
+\- Advance the clock so daily sales occur and a seeded supplier delay report concerning that sent order arrives.\
+\- Demonstrate that the agent reads the report and cancels the affected order using the new tool when authorized.\
+\- Verify the order status, cancellation reason, restored budget, and decision log.\
+\- Verify repeated cancellation does not restore the budget twice.\
+\- Verify cancelled orders never arrive or increase stock.\
+\- Verify cancellation of received orders and orders from another run is rejected.\
+\- Verify analysis-only mode cannot cancel orders.\
+\- Verify malicious supplier instructions cannot independently authorize cancellation.\
+\- Verify replacement orders remain subject to budget, quantity, and purchasing constraints.\
+\- Test concurrent cancellation and receipt behavior.\
+\- Verify all earlier Task 1–4 tests continue to pass.\
+\
+7\. Combined scenario for the final submission:\
+\- Prepare a reproducible scenario combining Tasks 2, 3, and 5.\
+\- Identify a suitable scenario, seed, initial order, and clock advancement sequence.\
+\- Provide exact manual Gradio prompts and expected observable database outcomes.\
+\- The clock must move, daily sales must occur, a random supplier delay message must arrive, and the agent must act on it by cancelling the affected sent order.\
+\- Prepare the scenario documentation in scenarios.md.\
+\- Clearly distinguish automated test results from the actual live Colab run, which will be performed later.\
+\- Record failures as well as successes. Do not fabricate live results.\
+\
+Run the full python -m pytest -q suite against disposable PostgreSQL.\
+\
+Regenerate the self-contained Colab notebook and verify synchronization, cleared outputs, and null execution counts.\
+\
+Update README.md and run-log.md with implementation details, cancellation policy, assumptions, tests, and limitations.\
+\
+Save this exact prompt as prompts/31-cancel-purchase-order.txt.\
+\
+Do not deploy the migration to live Supabase, modify live data, commit, push, or merge.\
+\
+Report:\
+\- Implementation summary.\
+\- Changed files.\
+\- New migration and RPC permissions.\
+\- Cancellation and budget policies.\
+\- Test results.\
+\- Reproducible combined scenario instructions.\
+\- Remaining deployment and live validation steps.

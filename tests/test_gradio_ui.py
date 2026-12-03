@@ -145,3 +145,29 @@ def test_browser_errors_hide_backend_details_and_refresh():
 def test_operator_actions_stay_outside_the_model_tools():
     tools = {tool.name for tool in build_tools(InventoryService(None))}
     assert not any("reset" in name or "advance" in name for name in tools)
+
+
+def test_cancelled_order_and_refunded_budget_survive_reload():
+    simulation = Simulation()
+    thread = new_thread_id(simulation.state["run_id"], "disruption")
+    simulation.budget = "19440.00"
+    order = {"run_id": simulation.state["run_id"], "id": str(uuid4()), "supplier": "WEST",
+             "sent_on": "2026-03-01", "received_on": None, "total": "560.00",
+             "lines": [{"sku": "PAPER", "units": 100, "due_on": "2026-03-04"}]}
+    simulation.orders = [order]
+    messages = []
+
+    def cancel(thread_id, prompt, *, mode, emit):
+        assert thread_id == thread and mode == "replenish"
+        order.update(cancelled_on="2026-03-03", cancellation_reason="Verified supplier delay")
+        simulation.budget = "20000.00"
+        messages.extend([HumanMessage(content=prompt), AIMessage(content="Cancelled.")])
+
+    app = build_gradio_app(SimpleNamespace(service=simulation, run=cancel, saved_messages=lambda _: messages))
+    callbacks = {event.fn.__name__: event.fn for event in app.fns.values()}
+    response = callbacks["send"](thread, f"Cancel purchase order {order['id']}.", "replenish",
+                                 progress=lambda *_, **__: None)
+    assert response[4] == "20000.00"
+    assert response[5][0][2] == "Cancelled"
+    assert response[5][0][-2:] == ["2026-03-03", "Verified supplier delay"]
+    assert callbacks["load"](thread)[:6] == response[:6]

@@ -1,0 +1,49 @@
+Finalize Homework 6 Task 5 and commit the completed implementation.
+
+
+
+The final validation in prompt 33 confirmed that all core assignment requirements passed.
+
+
+
+Accept the documented conversation limitations as known limitations for this submission. Do not introduce additional implementation changes or expand the scope.
+
+
+
+Before committing:
+
+1. Confirm that the current branch is homework-6 and the latest committed task is Task 4.
+2. Review all pending Task 5 changes.
+3. Confirm that the cancellation migration, typed tool, updated system prompt, Gradio UI, regression tests, and regenerated notebook are included.
+4. Confirm that scenarios.md contains the actual combined live run covering Tasks 2, 3, and 5.
+5. Preserve all documented operator mistakes, rejected cancellation attempts, tool errors, recoveries, and response limitations.
+6. Confirm that README.md and run-log.md accurately describe the implementation, deployment, validation results, cancellation policy, and limitations.
+7. Verify that all numbered prompts from 05 through 33 are present.
+8. Run python -m pytest -q against disposable PostgreSQL and confirm the full suite passes without skips.
+9. Verify notebook synchronization, cleared outputs, and null execution counts.
+10. Review the Git diff and scan for credentials, API keys, database passwords, connection strings, and other sensitive information.
+11. Save this exact prompt as prompts/34-cancel-purchase-order-finalization.txt.
+
+If all checks pass, commit the Task 5 changes with the message:
+
+
+
+Complete Task 5 - Cancel purchase orders
+
+
+
+Do not modify live Supabase data, reset the scenario, advance the clock, deploy migrations, push, or merge.
+
+
+
+Report:
+
+- Commit hash and message.
+- Changed files.
+- Final test results.
+- Notebook validation.
+- Combined scenario documentation status.
+- Numbered prompt completeness.
+- Remaining documented limitations.
+- Git working-tree status.
+- Whether the repository is ready for final submission.

@@ -131,17 +131,17 @@ class Gateway:
         return SimpleNamespace(execute=execute)
 
 
-def stream(script, gateway, mode, saver=None, thread_id="offline"):
+def stream(script, gateway, mode, saver=None, thread_id="offline", prompt="Scripted inventory request"):
     service = app["InventoryService"](gateway)
     model = ScriptedModel(script)
     graph = app["build_agent"](model, service, saver or InMemorySaver())
-    assert len(model.bound) == 13
+    assert len(model.bound) == 14
     assert {"reset_scenario", "receive_due", "advance_clock", "execute_sql"}.isdisjoint(model.bound)
     shown = []
     config = app["thread_config"](thread_id)
     assert config["recursion_limit"] == 30
     app["stream_turn"](graph, config, app["TurnPolicy"](RUN, "disruption", mode),
-                       "Scripted inventory request", emit=shown.append)
+                       prompt, emit=shown.append)
     assert isinstance(shown[0], HumanMessage)
     return shown
 
